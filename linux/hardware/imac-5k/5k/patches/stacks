@@ -1,0 +1,11 @@
+# Which patch set builds the 5K amdgpu module for which kernel.
+# Read by ../lib/stacks.sh (patch-imac5k-amdgpu.sh, check-kernel-support.sh, panelin5k-setup).
+#
+#   <series>  <flavour>  <directory>
+#
+# flavour: the kernel's source family as the distro adapter names it (omarchy, cachyos, ...),
+# or "any". An exact flavour line wins over "any". A series with no line is unsupported.
+# Each directory holds the patches, a `series` file (apply order) and `SHA256SUMS`.
+7.1  any  7.2
+7.2  any  7.2
+7.3  cachyos  7.3-cachyos

@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+# panelin5k-firewall: the ufw rules Panelin5K needs, only on the Thunderbolt interfaces. Distro-neutral; the
+# installers of every Linux sender and receiver call it (linux/sender/install.sh, distro/cachyos/panelin5k-cachyos;
+# the Omarchy installer panelin5k-setup has the same list in its firewall stage).
+#
+#   panelin5k-firewall [--dry-run] install receiver|sender
+#   panelin5k-firewall [--dry-run] remove  receiver|sender
+#   panelin5k-firewall status receiver|sender      exit 0: the rules are there, or no ufw needs them
+#
+# receiver: TCP 47800-47803 (control, video, audio, files) and UDP 5353 (mDNS). sender: TCP 47803 only: the receiver
+# connects back to the sender's files port, so without the rule files go one way (sender -> receiver) and never the other.
+# Without ufw, or with ufw inactive, nothing is needed and nothing is done. firewalld/nftables setups: open the same
+# ports on the Thunderbolt interface yourself. Needs root for ufw (sudo is used and may ask for a password).
+# Test overrides: PANELIN5K_FW_IFACES (default "thunderbolt0 thunderbolt1").
+set -uo pipefail
+DRY=0
+[[ ${1:-} == --dry-run ]] && { DRY=1; shift; }
+ACTION=${1:-} ROLE=${2:-}
+IFACES=${PANELIN5K_FW_IFACES:-thunderbolt0 thunderbolt1}
+
+say()  { printf '  firewall: %s\n' "$*"; }
+run()  { if ((DRY)); then say "would run: $*"; else "$@"; fi; }
+as_root() { if [[ $EUID -eq 0 ]]; then "$@"; else sudo "$@"; fi; }
+ufw_active() { as_root ufw status 2>/dev/null | grep -q "Status: active"; }
+
+case $ROLE in
+    receiver) TCP="47800:47803"; UDP=5353; COMMENT="Panelin5K" ;;
+    sender)   TCP="47803";       UDP="";   COMMENT="Panelin5K sender" ;;
+    *) sed -n '5,8p' "$0"; exit 2 ;;
+esac
+
+need_ufw() {   # 0: rules are needed and can be managed; 1: nothing to do
+    command -v ufw >/dev/null || { say "no ufw installed: nothing to do"; return 1; }
+    ((DRY)) && return 0
+    ufw_active || { say "ufw is not active: nothing to do"; return 1; }
+}
+
+case $ACTION in
+    install)
+        need_ufw || exit 0
+        say "allow Panelin5K only on $IFACES (TCP $TCP${UDP:+, UDP $UDP})"
+        for i in $IFACES; do
+            run as_root ufw allow in on "$i" to any port "$TCP" proto tcp comment "$COMMENT" || { say "could not add the rule (needs sudo); run: sudo ufw allow in on $i to any port $TCP proto tcp"; exit 1; }
+            if [[ -n $UDP ]]; then run as_root ufw allow in on "$i" to any port "$UDP" proto udp comment "$COMMENT" || exit 1; fi
+        done ;;
+    remove)
+        command -v ufw >/dev/null || exit 0
+        for i in $IFACES; do
+            run as_root ufw delete allow in on "$i" to any port "$TCP" proto tcp >/dev/null 2>&1 || true
+            if [[ -n $UDP ]]; then run as_root ufw delete allow in on "$i" to any port "$UDP" proto udp >/dev/null 2>&1 || true; fi
+            # the receiver rule before 47803 joined it
+            if [[ $ROLE == receiver ]]; then run as_root ufw delete allow in on "$i" to any port 47800:47802 proto tcp >/dev/null 2>&1 || true; fi
+        done
+        exit 0 ;;
+    status)
+        command -v ufw >/dev/null && ufw_active || { say "ufw not active: no rules needed"; exit 0; }
+        out=$(as_root ufw status 2>/dev/null)
+        miss=0
+        for i in $IFACES; do
+            [[ $i == thunderbolt0 ]] || continue          # thunderbolt1 exists only on some machines
+            grep -qE "^${TCP}(/tcp)?[[:space:]]+on[[:space:]]+${i}[[:space:]]+ALLOW" <<<"$out" || { say "no rule for TCP $TCP on $i"; miss=1; }
+        done
+        ((miss)) && exit 1; say "TCP $TCP is open on the Thunderbolt link" ;;
+    *) sed -n '5,8p' "$0"; exit 2 ;;
+esac

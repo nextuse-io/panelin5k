@@ -1,0 +1,35 @@
+[package]
+name = "panelin5k-sender"
+version = "0.1.0"
+edition = "2021"
+description = "Panelin5K Linux sender: extends an Omarchy (Hyprland) desktop onto an Panelin5K receiver over Thunderbolt"
+license = "GPL-3.0-only"
+
+[lib]
+name = "panelin5k_sender"
+path = "src/lib.rs"
+
+[[bin]]
+name = "panelin5k-send"
+path = "src/main.rs"
+
+[dependencies]
+panelin5k-protocol = { path = "../protocol" }
+panelin5k-files = { path = "../files" }
+mdns-sd = "0.13"
+socket2 = { version = "0.5", features = ["all"] }
+libc = "0.2"
+getrandom = "0.2"
+serde_json = "1"
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
+
+[dev-dependencies]
+
+[profile.release]
+debug = 1
+
+[profile.dev]
+opt-level = 3

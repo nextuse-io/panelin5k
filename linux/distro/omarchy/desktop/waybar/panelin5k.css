@@ -1,0 +1,7 @@
+/* Panelin5K Waybar module: grey when off/stopped, outline-ish when waiting, blinking while pairing, filled when connected. */
+#custom-panelin5k { padding: 0 8px; }
+#custom-panelin5k.stopped, #custom-panelin5k.off { opacity: 0.4; }
+#custom-panelin5k.idle { opacity: 0.75; }
+#custom-panelin5k.pairing { color: #e5c07b; animation: panelin5k-blink 1s steps(2) infinite; }
+#custom-panelin5k.connected { color: @theme_selected_fg_color; background: alpha(@theme_selected_bg_color, 0.85); border-radius: 4px; }
+@keyframes panelin5k-blink { 50% { opacity: 0.35; } }

@@ -1,0 +1,16 @@
+# Panelin5K receiver as a systemd user service (installed by linux/distro/omarchy/desktop-integration.sh).
+# Start/stop: systemctl --user start|stop panelin5k-receiver  (Panelin5K Control does the same).
+[Unit]
+Description=Panelin5K receiver (this iMac as a 5K display for a Mac)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=@BINDIR@/panelin5k-receiver --log-file %h/.local/state/panelin5k/receiver.log
+Restart=on-failure
+RestartSec=3
+# The control socket lives in $XDG_RUNTIME_DIR (panelin5k.sock); it is removed on a clean stop.
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,51 @@
+### run: patch-imac5k-amdgpu.sh --bogus (uid 0, running 7.2.15-1-omarchy)
+exit: 1
+--- output
+usage: sudo <REPO>/linux/hardware/imac-5k/5k/patch-imac5k-amdgpu.sh [--kernel <release>|latest] [--build-only] [--restore]
+
+  --kernel <release>  build for an installed kernel other than the running one,
+                      e.g. --kernel 7.2.3-arch1-3.  "latest" picks the newest
+                      installed kernel.  Use this right after a distro kernel
+                      upgrade, BEFORE rebooting: the new kernel's modules are
+                      already on disk while you are still running the old one,
+                      so pre-building means 5K works on its first boot instead
+                      of coming up broken.
+  --build-only        build as a normal user and stop before installing.
+  --restore           put the stock amdgpu module back.
+[1;31mERROR:[0m unknown argument: --bogus
+--- trace
+uname -r
+--- files
+boot/EFI/BOOT/BOOTX64.EFI 9329d2cf8aac | uki old
+boot/EFI/Linux/omarchy_linux-omarchy.efi ae682c709e64 | uki new
+boot/limine/limine.conf 36c8168624b0 | shadow
+default/limine 16c387464ed4 | ESP_PATH="/boot"
+modules/7.2.15-1-omarchy/build/.config 1f7630d899dc | CONFIG_X=y
+modules/7.2.15-1-omarchy/build/Module.symvers 21c7097af9f5 | symvers
+modules/7.2.15-1-omarchy/build/arch/x86/include/asm/b.h 05f972ad53d4 | header b
+modules/7.2.15-1-omarchy/build/include/linux/a.h 8cf84cfbf0d1 | header a
+modules/7.2.15-1-omarchy/kernel/drivers/gpu/drm/amd/amdgpu/amdgpu.ko.zst 555990930bdc | stock amdgpu 7.2.15-1-omarchy
+modules/7.2.15-1-omarchy/pkgbase ab17ea09107f | linux-omarchy
+--- /etc/default/limine
+ESP_PATH="/boot"
+KERNEL_CMDLINE[default]+="quiet splash rw root=UUID=1234"
+### run: patch-imac5k-amdgpu.sh  (uid 1000, running 7.2.15-1-omarchy)
+exit: 1
+--- output
+[1;31mERROR:[0m run with sudo: sudo <REPO>/linux/hardware/imac-5k/5k/patch-imac5k-amdgpu.sh 
+--- trace
+uname -r
+--- files
+boot/EFI/BOOT/BOOTX64.EFI 9329d2cf8aac | uki old
+boot/EFI/Linux/omarchy_linux-omarchy.efi ae682c709e64 | uki new
+boot/limine/limine.conf 36c8168624b0 | shadow
+default/limine 16c387464ed4 | ESP_PATH="/boot"
+modules/7.2.15-1-omarchy/build/.config 1f7630d899dc | CONFIG_X=y
+modules/7.2.15-1-omarchy/build/Module.symvers 21c7097af9f5 | symvers
+modules/7.2.15-1-omarchy/build/arch/x86/include/asm/b.h 05f972ad53d4 | header b
+modules/7.2.15-1-omarchy/build/include/linux/a.h 8cf84cfbf0d1 | header a
+modules/7.2.15-1-omarchy/kernel/drivers/gpu/drm/amd/amdgpu/amdgpu.ko.zst 555990930bdc | stock amdgpu 7.2.15-1-omarchy
+modules/7.2.15-1-omarchy/pkgbase ab17ea09107f | linux-omarchy
+--- /etc/default/limine
+ESP_PATH="/boot"
+KERNEL_CMDLINE[default]+="quiet splash rw root=UUID=1234"

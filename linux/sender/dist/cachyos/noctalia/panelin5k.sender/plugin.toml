@@ -1,0 +1,51 @@
+# Panelin5K sender on CachyOS with the Noctalia desktop shell.
+#
+# Same layout and actions as the Omarchy sender integration:
+#   widget  - the bar icon (state, click: panel, middle: pairing code, scroll: brightness)
+#   panel   - state, numbers, brightness/volume sliders, connect/start/stop/log
+#   menu    - launcher provider (/p5k, also in the global search) with the same actions
+#   state   - one `panelin5k-send ctl subscribe` stream shared by the entries above
+#
+# The installer substitutes @BIN@ with the absolute path to panelin5k-send.
+id = "panelin5k/sender"
+name = "Panelin5K Sender"
+version = "0.1.0"
+plugin_api = 42
+author = "panelin5k"
+license = "GPL-3.0-only"
+icon = "device-desktop-share"
+description = "Panelin5K sender on CachyOS: connect this desktop to the iMac over Thunderbolt, with frame rate, latency, brightness and volume."
+tags = ["display", "thunderbolt", "imac", "cachyos"]
+dependencies = []
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+  # Left/right click open the panel; middle click opens the pairing prompt instead of the widget settings.
+  [widget.actions]
+  left = "none"
+  right = "panel-toggle panelin5k/sender:panel"
+  middle = "none"
+  scroll_up = "none"
+  scroll_down = "none"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 360
+height = "content"
+max_height = 640
+placement = "attached"
+open_near_click = true
+
+[[launcher_provider]]
+id = "menu"
+entry = "menu.luau"
+prefix = "p5k"
+glyph = "device-desktop-share"
+include_in_global_search = true
+
+[[service]]
+id = "state"
+entry = "state.luau"

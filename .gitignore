@@ -1,0 +1,18 @@
+.build/
+.build-store/
+.swiftpm/
+target/
+*.xcuserstate
+DerivedData/
+.DS_Store
+# large test clips
+macos/tools/**/clips/
+linux/tools/**/clips/
+*.yuv
+*.hevc
+macos/sender/build/
+macos/receiver/build/
+macos/app/build/
+dist-release/
+# Python bytecode cache
+__pycache__/

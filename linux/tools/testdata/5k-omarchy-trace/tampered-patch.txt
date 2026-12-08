@@ -1,0 +1,23 @@
+### run: patch-imac5k-amdgpu.sh  (uid 0, running 7.2.15-1-omarchy)
+exit: 1
+--- output
+[1;33m==>[0m target kernel: 7.2.15-1-omarchy (running)  — source 7.2.15, series 7.2
+imac5k-stitch-hide-slave.patch: FAILED
+sha256sum: WARNING: 1 computed checksum did NOT match
+[1;31mERROR:[0m the patches in <HW-COPY>/5k/patches/7.2 do not match their SHA256SUMS. Nothing was changed.
+--- trace
+uname -r
+--- files
+boot/EFI/BOOT/BOOTX64.EFI 9329d2cf8aac | uki old
+boot/EFI/Linux/omarchy_linux-omarchy.efi ae682c709e64 | uki new
+boot/limine/limine.conf 36c8168624b0 | shadow
+default/limine 16c387464ed4 | ESP_PATH="/boot"
+modules/7.2.15-1-omarchy/build/.config 1f7630d899dc | CONFIG_X=y
+modules/7.2.15-1-omarchy/build/Module.symvers 21c7097af9f5 | symvers
+modules/7.2.15-1-omarchy/build/arch/x86/include/asm/b.h 05f972ad53d4 | header b
+modules/7.2.15-1-omarchy/build/include/linux/a.h 8cf84cfbf0d1 | header a
+modules/7.2.15-1-omarchy/kernel/drivers/gpu/drm/amd/amdgpu/amdgpu.ko.zst 555990930bdc | stock amdgpu 7.2.15-1-omarchy
+modules/7.2.15-1-omarchy/pkgbase ab17ea09107f | linux-omarchy
+--- /etc/default/limine
+ESP_PATH="/boot"
+KERNEL_CMDLINE[default]+="quiet splash rw root=UUID=1234"

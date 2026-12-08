@@ -1,0 +1,90 @@
+# Maintainer: Panelin5K contributors
+# SPDX-License-Identifier: GPL-3.0-only
+# The receiver daemon, control app, ctl tool and integration files. The kernel-module work (5k, igpu, audio,
+# boot) stays in `panelin5k-setup`, because it builds against the user's exact kernel.
+#   makepkg -si                                   from this directory (clones the repo)
+#   PANELIN5K_REPO=file:///path/to/checkout makepkg   to build a local checkout (committed state only)
+pkgname=panelin5k-receiver
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Use an iMac18,3 as a 5K60 external display over Thunderbolt (receiver, control app, installer)'
+arch=(x86_64)
+url='https://github.com/nextuse-io/panelin5k'
+# GPL-3.0-only: our code. MIT: third-party files. GPL-2.0-only: the kernel patches under linux/hardware/imac-5k/5k/patches
+license=(GPL-3.0-only MIT GPL-2.0-only)
+depends=(gtk4 libxkbcommon wayland mesa libglvnd libdrm libgudev systemd-libs pipewire python)
+makedepends=(cargo git pkgconf)
+optdepends=('ufw: firewall rules on thunderbolt* (panelin5k-setup install firewall)'
+            'base-devel: building the 5K amdgpu module and the audio driver'
+            'bc: 5K amdgpu module build'
+            'pahole: 5K amdgpu module build'
+            'git: fetching kernel and audio driver sources'
+            'curl: fetching kernel sources'
+            'linux-omarchy-headers: building the 5K amdgpu module and the audio driver'
+            'dkms: audio driver')
+_tag=""       # release tag and its commit, updated by the maintainers for every release (empty: newest main)
+_commit=""
+if [[ -n ${PANELIN5K_REPO:-} || -z $_commit ]]; then
+    source=("panelin5k::git+${PANELIN5K_REPO:-https://github.com/nextuse-io/panelin5k}")
+else
+    source=("panelin5k::git+https://github.com/nextuse-io/panelin5k#commit=${_commit}")   # pinned: exactly the release
+fi
+sha256sums=(SKIP)
+
+pkgver() { # the release version when pinned; otherwise <last release>.r<commits>.<hash>
+    cd panelin5k
+    local base="${_tag#v}"; base="${base:-0.0.0}"
+    if [[ -n $_commit && -z ${PANELIN5K_REPO:-} ]]; then echo "$base"; return; fi
+    printf '%s.r%s.%s' "$base" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+prepare() {
+    cd panelin5k/linux
+    local c
+    for c in receiver control; do cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')" --manifest-path $c/Cargo.toml; done
+}
+
+build() {
+    cd panelin5k/linux
+    export CARGO_TARGET_DIR=target
+    cargo build --release --frozen --manifest-path receiver/Cargo.toml
+    cargo build --release --frozen --manifest-path control/Cargo.toml
+}
+
+check() {
+    cd panelin5k/linux
+    export CARGO_TARGET_DIR=target
+    cargo test --release --frozen --manifest-path receiver/Cargo.toml
+}
+
+package() {
+    cd panelin5k
+    local sh="$pkgdir/usr/share/panelin5k"
+    install -Dm755 linux/target/release/panelin5k-receiver "$pkgdir/usr/bin/panelin5k-receiver"
+    install -Dm755 linux/target/release/panelin5k-ctl "$pkgdir/usr/bin/panelin5k-ctl"
+    install -Dm755 linux/target/release/panelin5k-control "$pkgdir/usr/bin/panelin5k-control"
+    # Same layout as the repo, so the scripts find their parts with relative paths.
+    install -d "$sh/linux"
+    cp -a linux/distro linux/hardware "$sh/linux/"
+    install -d "$sh/linux/receiver"
+    cp -a linux/receiver/dist "$sh/linux/receiver/"
+    ln -s linux/distro/omarchy "$sh/install"   # where panelin5k-control looks for panelin5k-system.sh
+    install -d "$pkgdir/usr/bin"
+    ln -s /usr/share/panelin5k/linux/distro/omarchy/panelin5k-setup "$pkgdir/usr/bin/panelin5k-setup"
+    ln -s /usr/share/panelin5k/linux/distro/omarchy/panelin5k-system.sh "$pkgdir/usr/bin/panelin5k-system"
+    # Update survival: pacman hook, rebuild unit, login check. They do nothing unless `panelin5k-setup install system` recorded the 5k module.
+    local h=linux/distro/omarchy/hooks
+    sed 's|@SETUP@|/usr/bin/panelin5k-setup|g' $h/panelin5k-kernel.hook | install -Dm644 /dev/stdin "$pkgdir/usr/share/libalpm/hooks/95-panelin5k-kernel.hook"
+    sed 's|@SETUP@|/usr/bin/panelin5k-setup|g' $h/panelin5k-rebuild@.service | install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/system/panelin5k-rebuild@.service"
+    sed 's|@SETUP@|/usr/bin/panelin5k-setup|g' $h/panelin5k-check.service | install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/user/panelin5k-check.service"
+    # System-wide desktop entry, icon and user unit with the real binary path.
+    sed 's|@BINDIR@|/usr/bin|g' linux/receiver/dist/applications/org.panelin5k.Control.desktop \
+        | install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/org.panelin5k.Control.desktop"
+    install -Dm644 linux/receiver/dist/icons/panelin5k.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/panelin5k.svg"
+    sed 's|@BINDIR@|/usr/bin|g' linux/receiver/dist/systemd/panelin5k-receiver.service \
+        | install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/user/panelin5k-receiver.service"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 THIRD_PARTY_NOTICES.md "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_NOTICES.md"
+    install -Dm644 THIRD_PARTY_RUST.md "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_RUST.md"
+    install -Dm644 LICENSES/GPL-2.0-only.txt "$pkgdir/usr/share/licenses/$pkgname/GPL-2.0-only.txt"
+}

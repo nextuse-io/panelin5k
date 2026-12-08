@@ -1,0 +1,19 @@
+[Unit]
+Description=Panelin5K sender for the iMac matching "%i" (one unit per iMac, for several iMacs from this desktop)
+Documentation=file://@DOCDIR@/README.md
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+# %i is both the instance name and part of the iMac's name (see `panelin5k-send --list`).
+# Extra options go in ~/.config/panelin5k/sender-%i.env (optional file).
+EnvironmentFile=-%h/.config/panelin5k/sender-%i.env
+ExecStart=@BINDIR@/panelin5k-send --quiet --instance %i --receiver %i $PANELIN5K_SEND_ARGS
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=5
+
+[Install]
+WantedBy=graphical-session.target

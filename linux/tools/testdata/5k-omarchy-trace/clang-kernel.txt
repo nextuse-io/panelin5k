@@ -1,0 +1,81 @@
+### run: patch-imac5k-amdgpu.sh --build-only (uid 1000, running 7.2.15-arch1-1)
+exit: 0
+--- output
+[1;33m==>[0m target kernel: 7.2.15-arch1-1 (running)  — source 7.2.15, series 7.2
+[1;33m==>[0m 7.2.15-arch1-1 was built with clang (LTO): building with LLVM=1 LLVM_IAS=1
+[1;33m==>[0m downloading kernel 7.2.15 source
+[1;33m==>[0m extracting
+[1;33m==>[0m configuring to match kernel 7.2.15-arch1-1
+[1;33m==>[0m kernelrelease matches target kernel: 7.2.15-arch1-1
+[1;33m==>[0m applying iMac 5K patch stack
+[1;33m==>[0m applying imac5k-stitch-layer-7.x.patch
+[1;33m==>[0m applying imac5k-stitch-hide-slave.patch
+[1;33m==>[0m applying amdgpu-hpd-skip-during-reset.patch
+[1;33m==>[0m applying amdgpu-vce-suspend-in-reset.patch
+[1;33m==>[0m applying amdgpu-vce3-ring-align-mask.patch
+[1;33m==>[0m checking the source headers against 7.2.15-arch1-1's installed headers
+[1;33m==>[0m headers match 7.2.15-arch1-1 exactly
+[1;33m==>[0m preparing build (fast)
+[1;33m==>[0m building amdgpu module — this is the slow part (~20-40 min)
+[1;33m==>[0m build-only: nothing installed. Module: <T>/r9/work/linux-7.2.15/drivers/gpu/drm/amd/amdgpu/amdgpu.ko
+[1;33m==>[0m srcversion SRCVER0  vermagic 7.2.15-arch1-1 SMP preempt mod_unload
+--- trace
+uname -r
+curl -fL --retry 3 -o linux-7.2.15.tar.xz https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.2.15.tar.xz
+make LLVM=1 LLVM_IAS=1 olddefconfig
+make LLVM=1 LLVM_IAS=1 -s kernelrelease
+patch -p1 -R --dry-run --force --fuzz=0
+  stdin=imac5k-lean-core-7.2.x.patch
+patch -p1 --dry-run --force --fuzz=0
+  stdin=imac5k-lean-core-7.2.x.patch
+patch -p1 --fuzz=0
+  stdin=imac5k-lean-core-7.2.x.patch
+patch -p1 -R --dry-run --force --fuzz=0
+  stdin=imac5k-stitch-layer-7.x.patch
+patch -p1 --dry-run --force --fuzz=0
+  stdin=imac5k-stitch-layer-7.x.patch
+patch -p1 --fuzz=0
+  stdin=imac5k-stitch-layer-7.x.patch
+patch -p1 -R --dry-run --force --fuzz=0
+  stdin=imac5k-stitch-hide-slave.patch
+patch -p1 --dry-run --force --fuzz=0
+  stdin=imac5k-stitch-hide-slave.patch
+patch -p1 --fuzz=0
+  stdin=imac5k-stitch-hide-slave.patch
+patch -p1 -R --dry-run --force --fuzz=0
+  stdin=amdgpu-hpd-skip-during-reset.patch
+patch -p1 --dry-run --force --fuzz=0
+  stdin=amdgpu-hpd-skip-during-reset.patch
+patch -p1 --fuzz=0
+  stdin=amdgpu-hpd-skip-during-reset.patch
+patch -p1 -R --dry-run --force --fuzz=0
+  stdin=amdgpu-vce-suspend-in-reset.patch
+patch -p1 --dry-run --force --fuzz=0
+  stdin=amdgpu-vce-suspend-in-reset.patch
+patch -p1 --fuzz=0
+  stdin=amdgpu-vce-suspend-in-reset.patch
+patch -p1 -R --dry-run --force --fuzz=0
+  stdin=amdgpu-vce3-ring-align-mask.patch
+patch -p1 --dry-run --force --fuzz=0
+  stdin=amdgpu-vce3-ring-align-mask.patch
+patch -p1 --fuzz=0
+  stdin=amdgpu-vce3-ring-align-mask.patch
+make LLVM=1 LLVM_IAS=1 modules_prepare
+make LLVM=1 LLVM_IAS=1 -jN M=drivers/gpu/drm/amd/amdgpu modules
+modinfo -F vermagic drivers/gpu/drm/amd/amdgpu/amdgpu.ko
+modinfo -F srcversion drivers/gpu/drm/amd/amdgpu/amdgpu.ko
+modinfo -F vermagic drivers/gpu/drm/amd/amdgpu/amdgpu.ko
+--- files
+boot/EFI/BOOT/BOOTX64.EFI 9329d2cf8aac | uki old
+boot/EFI/Linux/omarchy_linux-omarchy.efi ae682c709e64 | uki new
+boot/limine/limine.conf 36c8168624b0 | shadow
+default/limine 16c387464ed4 | ESP_PATH="/boot"
+modules/7.2.15-arch1-1/build/.config 6635ad7e0626 | CONFIG_X=y
+modules/7.2.15-arch1-1/build/Module.symvers 21c7097af9f5 | symvers
+modules/7.2.15-arch1-1/build/arch/x86/include/asm/b.h 05f972ad53d4 | header b
+modules/7.2.15-arch1-1/build/include/linux/a.h 8cf84cfbf0d1 | header a
+modules/7.2.15-arch1-1/kernel/drivers/gpu/drm/amd/amdgpu/amdgpu.ko.zst d4ca05c959d3 | stock amdgpu 7.2.15-arch1-1
+modules/7.2.15-arch1-1/pkgbase d745fba1cb70 | linux
+--- /etc/default/limine
+ESP_PATH="/boot"
+KERNEL_CMDLINE[default]+="quiet splash rw root=UUID=1234"

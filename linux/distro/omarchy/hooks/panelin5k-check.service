@@ -1,0 +1,12 @@
+# at login, tell the user (instead of leaving a black or low-res screen) when the 5K connector is missing.
+[Unit]
+Description=Panelin5K: check that the 5K display is present
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=@SETUP@ check
+
+[Install]
+WantedBy=graphical-session.target

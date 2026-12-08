@@ -1,0 +1,17 @@
+[package]
+name = "panelin5k-tray"
+version = "0.1.0"
+edition = "2021"
+description = "Panelin5K tray icon (StatusNotifierItem) for the receiver: state, receiving, overlay, disconnect, Control"
+license = "GPL-3.0-only"
+
+[[bin]]
+name = "panelin5k-tray"
+path = "src/main.rs"
+
+[dependencies]
+# Only the control-socket client; no renderer.
+panelin5k-receiver = { path = "../receiver", default-features = false }
+ksni = "0.3"
+tokio = { version = "1", features = ["rt", "macros", "sync"] }
+serde_json = "1"

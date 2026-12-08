@@ -1,0 +1,28 @@
+[package]
+name = "panelin5k-mock-sender"
+version = "0.1.0"
+edition = "2021"
+description = "Panelin5K mock sender: speaks protocol v1 to a receiver with synthetic NV12/BGRA frames and prints latency stats"
+license = "GPL-3.0-only"
+
+[lib]
+name = "mock_sender"
+path = "src/lib.rs"
+
+[[bin]]
+name = "mock-sender"
+path = "src/main.rs"
+
+[dependencies]
+panelin5k-protocol = { path = "../../../linux/protocol" }
+panelin5k-files = { path = "../../files" }
+socket2 = { version = "0.5", features = ["all"] }
+libc = "0.2"
+getrandom = "0.2"
+serde_json = "1"
+
+[dev-dependencies]
+env_logger = "0.11"
+
+[profile.dev]
+opt-level = 3

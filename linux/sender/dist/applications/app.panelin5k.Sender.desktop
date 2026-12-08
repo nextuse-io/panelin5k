@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Panelin5K Sender
+GenericName=iMac display
+Comment=Extend this desktop onto an iMac over Thunderbolt (connect / disconnect)
+Icon=panelin5k
+Exec=sh -c 'if @BINDIR@/panelin5k-send ctl is running; then @BINDIR@/panelin5k-send ctl sending toggle >/dev/null; else systemctl --user start panelin5k-sender.service; fi'
+Terminal=false
+Categories=Utility;System;
+Keywords=imac;display;monitor;thunderbolt;panelin5k;
+StartupNotify=false

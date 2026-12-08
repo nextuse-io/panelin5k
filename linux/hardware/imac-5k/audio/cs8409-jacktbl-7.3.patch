@@ -1,0 +1,136 @@
+SPDX-License-Identifier: GPL-2.0-only
+iMac 18,3 / 19,1 CS8409: build the DKMS driver on Linux 7.3 and later.
+
+Applies to the snd_hda_macbookpro DKMS driver (jackdanyell/imac18-3-cs8409-linux-audio
+at be90113) AFTER cs8409-headset-capture.patch, because it edits the file that patch changes.
+
+Linux 7.3 changed struct hda_codec: jacktbl is no longer a struct snd_array
+(.list / .used, snd_array_new()) but a singly linked list (jacktbl, jacktbl_last,
+jacktbl_used, hda_jack_tbl.next). The driver keeps copies of three hda_jack.c routines
+that walk or grow that table, and used the old fields, so it failed to compile in
+codecs/cirrus/cirrus_apple.h. This patch follows the 7.3 allocation code in
+sound/hda/common/jack.c (kzalloc, append at jacktbl_last, jacktbl_used++, tag = jacktbl_used)
+behind LINUX_VERSION_CODE >= 7.3.0; older kernels keep the old code unchanged.
+Built with clang (LLVM=1 LLVM_IAS=1) against CachyOS 7.3.7-2.
+
+diff --git i/patch_cirrus/cirrus_apple.h w/patch_cirrus/cirrus_apple.h
+index 757e3b0..d690cd0 100644
+--- i/patch_cirrus/cirrus_apple.h
++++ w/patch_cirrus/cirrus_apple.h
+@@ -912,19 +912,42 @@ static int cs_8409_capture_pcm_prepare(struct hda_pcm_stream *hinfo,
+ }
+ 
+ 
++/* codec->jacktbl: snd_array up to 7.2, singly linked list from 7.3 */
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
++#define CS8409_JACKTBL_USED(codec) ((codec)->jacktbl_used)
++#define CS8409_FOR_EACH_JACK(codec, jack, i) \
++        for ((jack) = (codec)->jacktbl, (i) = 0; (jack); (jack) = (jack)->next, (i)++)
++#else
++#define CS8409_JACKTBL_USED(codec) ((codec)->jacktbl.used)
++#define CS8409_FOR_EACH_JACK(codec, jack, i) \
++        for ((jack) = (codec)->jacktbl.list, (i) = 0; (i) < (codec)->jacktbl.used; (jack)++, (i)++)
++#endif
++
+ // another copied routine as this is local to hda_jack.c
+ static struct hda_jack_tbl *
+ cs8409_any_jack_tbl_get_from_nid(struct hda_codec *codec, hda_nid_t nid)
+ {
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
++        /* 7.3: codec->jacktbl is a singly linked list, not a snd_array */
++        struct hda_jack_tbl *jack;
++
++        if (!nid)
++                return NULL;
++        for (jack = codec->jacktbl; jack; jack = jack->next)
++                if (jack->nid == nid)
++                        return jack;
++        return NULL;
++#else
+         struct hda_jack_tbl *jack = codec->jacktbl.list;
+         int i;
+ 
+         if (!nid || !jack)
+                 return NULL;
+-        for (i = 0; i < codec->jacktbl.used; i++, jack++)
++        for (i = 0; i < CS8409_JACKTBL_USED(codec); i++, jack++)
+                 if (jack->nid == nid)
+                         return jack;
+         return NULL;
++#endif
+ }
+ 
+ // another copied routine as this is local to hda_jack.c
+@@ -942,9 +965,21 @@ cs_8409_hda_jack_tbl_new(struct hda_codec *codec, hda_nid_t nid, int dev_id)
+ 
+         if (jack)
+                 return jack;
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
++        jack = kzalloc(sizeof(*jack), GFP_KERNEL);
++        if (!jack)
++                return NULL;
++        if (!codec->jacktbl)
++                codec->jacktbl = jack;
++        else
++                codec->jacktbl_last->next = jack;
++        codec->jacktbl_last = jack;
++        codec->jacktbl_used++;
++#else
+         jack = snd_array_new(&codec->jacktbl);
+         if (!jack)
+                 return NULL;
++#endif
+         jack->nid = nid;
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 8, 0)
+         jack->dev_id = dev_id;
+@@ -960,7 +995,7 @@ cs_8409_hda_jack_tbl_new(struct hda_codec *codec, hda_nid_t nid, int dev_id)
+                  */
+                 jack->jack_detect = existing_nid_jack->jack_detect;
+         } else {
+-                jack->tag = codec->jacktbl.used;
++                jack->tag = CS8409_JACKTBL_USED(codec);
+         }
+         //// use this to prevent AC_VERB_GET_PIN_SENSE (f09) verbs being sent - not seen in OSX logs
+         // well it does but it also makes the jack seem permanently connected
+@@ -990,11 +1025,11 @@ cs_8409_find_callback_from_list(struct hda_jack_tbl *jack,
+ // quick debug callback list function
+ void cs_8409_dump_callback(struct hda_codec *codec)
+ {
+-        struct hda_jack_tbl *jack = codec->jacktbl.list;
+-        int i;
++        struct hda_jack_tbl *jack;
++        int i = 0;
+         struct hda_jack_callback *cb;
+ 
+-        for (i = 0; i < codec->jacktbl.used; i++, jack++) {
++        CS8409_FOR_EACH_JACK(codec, jack, i) {
+                 for (cb = jack->callback; cb; cb = cb->next) {
+ 		        printk("snd_hda_intel: cs_8409_dump_callback jack num %d nid 0x%02x tag 0x%08x func %pF\n",i,jack->nid,jack->tag,cb->func);
+                 }
+@@ -3147,7 +3182,7 @@ static int cs8409_apple(struct hda_codec *codec)
+ 
+         // the jack detect enable callback can be either in PRE_PROBE or PROBE phase
+ 
+-        myprintk("snd_hda_intel: cs 8409 jack used %d\n",codec->jacktbl.used);
++        myprintk("snd_hda_intel: cs 8409 jack used %d\n",CS8409_JACKTBL_USED(codec));
+ 
+         // we need to figure out how to setup the jack detect callback
+         // not clear what nid should be used - 0x01 or 0x47
+@@ -3155,7 +3190,7 @@ static int cs8409_apple(struct hda_codec *codec)
+         // so far the tag seems to be 0x37
+         //cs_8409_hda_jack_detect_enable_callback(codec, 0x01, 0, 0x37, cs_8409_cs42l83_callback);
+ 
+-        //myprintk("snd_hda_intel: cs 8409 jack used callback %d\n",codec->jacktbl.used);
++        //myprintk("snd_hda_intel: cs 8409 jack used callback %d\n",CS8409_JACKTBL_USED(codec));
+ 
+ 
+         //      cs8409_pinmux_init(codec);
+@@ -3239,7 +3274,7 @@ static int cs8409_apple(struct hda_codec *codec)
+ 	snd_hda_codec_set_name(codec, "CS8409/CS42L83");
+ 
+ 
+-	myprintk("snd_hda_intel: cs 8409 jack used post %d\n",codec->jacktbl.used);
++	myprintk("snd_hda_intel: cs 8409 jack used post %d\n",CS8409_JACKTBL_USED(codec));
+ 
+ #ifdef MYSOUNDDEBUGFULL
+ 	cs_8409_dump_callback(codec);

@@ -1,0 +1,13 @@
+# background rebuild of the patched amdgpu for kernel %i (started by the pacman hook; also by `panelin5k-cachyos rebuild`).
+[Unit]
+Description=Panelin5K: rebuild the 5K amdgpu module for kernel %i
+
+[Service]
+Type=oneshot
+# The kernel source is fetched and built as this normal user; only the install step runs as root.
+Environment=SUDO_USER=@USER@
+Environment=PANELIN5K_KREL=%i
+ExecStart=@SETUP@ rebuild %i
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=3h

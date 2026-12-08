@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "panelin5k.sender",
+  "name": "Panelin5K Sender",
+  "version": "0.1.0",
+  "author": "Panelin5K",
+  "license": "GPL-3.0-only",
+  "description": "Panelin5K sender in the Omarchy bar: connection to the iMac, frame rate and latency; connect/disconnect, pairing code, the iMac's brightness on scroll.",
+  "kinds": ["bar-widget"],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Panelin5K Sender",
+    "description": "Sender state; click: panel (connect/disconnect there), scroll: the iMac's brightness.",
+    "category": "Status",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

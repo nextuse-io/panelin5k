@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "panelin5k.control",
+  "name": "Panelin5K",
+  "version": "0.1.0",
+  "author": "Panelin5K",
+  "license": "GPL-3.0-only",
+  "description": "Panelin5K receiver in the Omarchy bar: state, sender, refresh and latency; receiving, overlay and disconnect; brightness on scroll.",
+  "kinds": ["bar-widget"],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Panelin5K",
+    "description": "Receiver state; click: receiving on/off, right-click: panel, middle-click: Panelin5K Control, scroll: brightness.",
+    "category": "Status",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

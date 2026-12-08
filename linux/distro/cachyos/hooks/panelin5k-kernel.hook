@@ -1,0 +1,14 @@
+# after a linux-cachyos* kernel update, rebuild the 5K amdgpu module in the background
+# (never inside the pacman transaction). Installed by `panelin5k-cachyos install-hooks`.
+# Does nothing unless this machine runs the 5K module (amdgpu.tiled_stitch=1 in /etc/default/limine).
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = linux-cachyos*
+
+[Action]
+Description = Panelin5K: checking the 5K amdgpu module for the new kernel...
+When = PostTransaction
+NeedsTargets
+Exec = @SETUP@ hook-post

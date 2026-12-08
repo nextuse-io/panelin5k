@@ -1,0 +1,15 @@
+# Panelin5K tray icon (StatusNotifierItem) as a systemd user service (installed by linux/distro/omarchy/desktop-integration.sh
+# when panelin5k-tray is installed). It shows the receiver's state in the bar's tray and follows the receiver's control socket.
+[Unit]
+Description=Panelin5K tray icon
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=@BINDIR@/panelin5k-tray
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

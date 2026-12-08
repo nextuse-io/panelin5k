@@ -1,0 +1,44 @@
+[package]
+name = "panelin5k-receiver"
+version = "0.1.0"
+edition = "2021"
+description = "Panelin5K receiver daemon: mDNS, control server, pairing, auth, stripe reassembly, strict in-order apply, feedback"
+license = "GPL-3.0-only"
+
+[lib]
+name = "panelin5k_receiver"
+path = "src/lib.rs"
+
+[[bin]]
+name = "panelin5k-receiver"
+path = "src/main.rs"
+
+[[bin]]
+name = "panelin5k-ctl"
+path = "src/bin/panelin5k-ctl.rs"
+
+[dependencies]
+panelin5k-protocol = { path = "../protocol" }
+panelin5k-files = { path = "../files" }
+mdns-sd = "0.13"
+socket2 = { version = "0.5", features = ["all"] }
+libc = "0.2"
+getrandom = "0.2"
+serde_json = "1"
+log = "0.4"
+env_logger = "0.11"
+# GL renderer (feature `gl`, on by default): Wayland via libwayland-client; EGL/GLES/wayland-egl linked directly.
+wayland-client = { version = "0.31", features = ["system"], optional = true }
+wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"], optional = true }
+# Proportional text for the idle and pairing screens: pure Rust, MIT/Apache-2.0, no system libraries.
+fontdue = { version = "0.9", default-features = false, optional = true }
+
+[features]
+default = ["gl"]
+gl = ["dep:wayland-client", "dep:wayland-protocols", "dep:fontdue"]
+
+[dev-dependencies]
+mock-sender = { package = "panelin5k-mock-sender", path = "../../linux/tools/mock-sender" }
+
+[profile.dev]
+opt-level = 3

@@ -1,0 +1,265 @@
+{
+  "audio": {
+    "file": "audio.bin",
+    "header": {
+      "capture_ts_ns": 123456789,
+      "channels": 2,
+      "format": 1,
+      "frames": 2,
+      "magic": "PLAU",
+      "payload_len": 8,
+      "sample_rate": 48000,
+      "seq": 7,
+      "version": 1
+    },
+    "payload_hex": "0100ffffff7f0080"
+  },
+  "camera": {
+    "file": "camera.bin",
+    "header": {
+      "capture_ts_ns": 987654321,
+      "codec": 1,
+      "height": 720,
+      "magic": "PLCM",
+      "payload_len": 4,
+      "seq": 9,
+      "version": 1,
+      "width": 1280
+    },
+    "payload_hex": "ffd8ffd9"
+  },
+  "channel_hello_files": {
+    "channel": 5,
+    "file": "channel_hello_files.bin",
+    "session_id": "99999999-8888-7777-6666-555555555555",
+    "stripe_count": 1,
+    "stripe_index": 0,
+    "token_hex": "e7943d6d1e9418e75f5348c9f59ce2c93a5f46511cb2f03fa83216d793ba1319"
+  },
+  "channel_hello_video1": {
+    "channel": 1,
+    "file": "channel_hello_video1.bin",
+    "session_id": "99999999-8888-7777-6666-555555555555",
+    "stripe_count": 2,
+    "stripe_index": 1,
+    "token_hex": "9eaeb91c40adbf1324441999baa100efc85d7d52b11803006493ae4f26e75f26"
+  },
+  "control_capture": {
+    "file": "control_capture.bin",
+    "json": [
+      {
+        "fps": 30,
+        "h": 720,
+        "kind": "camera",
+        "t": "capture_request",
+        "w": 1280
+      },
+      {
+        "ch": 1,
+        "kind": "mic",
+        "rate": 48000,
+        "t": "capture_request"
+      },
+      {
+        "kind": "mic",
+        "on": false,
+        "t": "capture_state",
+        "why": "disabled"
+      },
+      {
+        "kind": "camera",
+        "t": "capture_stop"
+      }
+    ],
+    "note": "concatenated control frames, compact JSON in this key order"
+  },
+  "control_hello": {
+    "file": "control_hello.bin",
+    "json": {
+      "caps": [
+        "nv12",
+        "bgra",
+        "hevc"
+      ],
+      "max_stripes": 4,
+      "name": "Mac mini",
+      "os": "macos",
+      "proto": 1,
+      "sender_id": "11111111-2222-3333-4444-555555555555",
+      "t": "hello"
+    },
+    "note": "decoders must accept any key order/whitespace; this file is the compact encoding"
+  },
+  "control_hello_files_only": {
+    "file": "control_hello_files_only.bin",
+    "json": {
+      "caps": [
+        "nv12",
+        "bgra",
+        "hevc"
+      ],
+      "files_only": true,
+      "max_stripes": 4,
+      "name": "Mac mini",
+      "os": "macos",
+      "proto": 1,
+      "sender_id": "11111111-2222-3333-4444-555555555555",
+      "t": "hello"
+    },
+    "note": "a files-only session announces itself in hello"
+  },
+  "control_input": {
+    "file": "control_input.bin",
+    "json": [
+      {
+        "on": true,
+        "t": "input_active"
+      },
+      {
+        "t": "input_ptr",
+        "x": 32768,
+        "y": 16384
+      },
+      {
+        "dx": -256,
+        "dy": 128,
+        "t": "input_rel"
+      },
+      {
+        "b": 1,
+        "d": true,
+        "t": "input_btn"
+      },
+      {
+        "dx": 0,
+        "dy": -120,
+        "t": "input_scroll"
+      },
+      {
+        "d": true,
+        "p": 7,
+        "t": "input_key",
+        "u": 4
+      },
+      {
+        "t": "input_release"
+      },
+      {
+        "on": false,
+        "rel": true,
+        "t": "input_state",
+        "why": "accessibility"
+      }
+    ],
+    "note": "concatenated control frames, compact JSON in this key order"
+  },
+  "crypto": {
+    "audio_token_hex": "c2f127349edd647a84f4ae06c3999434f4fa4a56b6f0dd74d2763afc1b20168c",
+    "auth_mac_b64": "zy77omA7d32mCciyyNzQpksfjfa7ooh6rQiTywGLFrc=",
+    "auth_mac_hex": "cf2efba2603b777da609c8b2c8dcd0a64b1f8df6bba2887aad0893cb018b16b7",
+    "auth_ok_mac_hex": "5a7eb3b956bc2367c136cbc71148689a8ab07d9e816d29db8659def9c2eca03d",
+    "auth_sender_nonce_hex": "02020202020202020202020202020202",
+    "camera_token_hex": "78deae35128f0e38d02b36b6592c2918f893a8e7f600e15011e083be8b8dfb63",
+    "files_token_hex": "e7943d6d1e9418e75f5348c9f59ce2c93a5f46511cb2f03fa83216d793ba1319",
+    "mic_token_hex": "0c80c945816c8dbbf13830f7dafe76afe555fe3c3563835da78bb1ceaf22c4af",
+    "pair_confirm_mac_hex": "230bba9e325c1ae34cf47f77ff6c3c95637fc28b98335a78a0ca477e495df2a2",
+    "pair_done_mac_hex": "bb8e27b8ffa89a71cb8ce2bdfae42c53e169b2dedb397f22d0d8f051b493f7c6",
+    "pair_nonce_hex": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+    "psk_hex": "e683287f5459643a1b5107eae6ba25bf4080f5f2a262f0e13289eff3ae60989b",
+    "receiver_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "receiver_nonce_hex": "01010101010101010101010101010101",
+    "receiver_priv_hex": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+    "receiver_pub_hex": "5869aff450549732cbaaed5e5df9b30a6da31cb0e5742bad5ad4a1a768f1a67b",
+    "sas": "579314",
+    "sender_id": "11111111-2222-3333-4444-555555555555",
+    "sender_nonce_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+    "sender_priv_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "sender_pub_hex": "07a37cbc142093c8b755dc1b10e86cb426374ad16aa853ed0bdfc0b2b86d1c7c",
+    "session_key_hex": "3d986dda1c5b1085d4fbe364d72d3f1373a2f43a4e73d9ce430b5fe39a66ed9a",
+    "shared_hex": "a84dc7c3c8f058b1b2dc4cd1e9b5dc0a7987f88b6a9564cde3391fc421159e77",
+    "transcript_hex": "0cb3fc8b25697e56a312e94ee96646bb601412dca566027a4a1f08af5cd5e29c",
+    "video_token_hex": [
+      "ae3226d653f1e551018d38da4804e37290b316084035f0e99f13600dd3dc832f",
+      "9eaeb91c40adbf1324441999baa100efc85d7d52b11803006493ae4f26e75f26",
+      "ab0709b14e35c0c024cc3bfc03ead41db3896ff34fd224c0991649e939569065",
+      "69e23503c6a43ff912d3609015daeec55b160875ac4088cec036ceaa1d24b918"
+    ]
+  },
+  "files_record_data": {
+    "data_header": {
+      "data_len": 3,
+      "file_id": 1,
+      "offset": 0
+    },
+    "file": "files_record_data.bin",
+    "kind": 1,
+    "note": "files-connection data record (kind 1): 16-byte header + bytes",
+    "payload_hex": "50616e"
+  },
+  "files_record_offer": {
+    "file": "files_record_offer.bin",
+    "json": {
+      "base_mtime_ns": 1690000000000000000,
+      "id": 1,
+      "mtime_ns": 1700000000000000000,
+      "path": "notes/hello.txt",
+      "size": 6,
+      "t": "file_offer"
+    },
+    "kind": 0,
+    "note": "files-connection JSON record (kind 0); base_mtime_ns marks an edit round-trip (\u00a75.7), may be absent"
+  },
+  "frame_hevc_params": {
+    "file": "frame_hevc_params.bin",
+    "header": {
+      "canvas_h": 2880,
+      "canvas_w": 5120,
+      "capture_ts_ns": 5,
+      "flags": 4,
+      "kind": 2,
+      "part_count": 2,
+      "part_index": 0,
+      "payload_len": 15,
+      "rect_count": 0,
+      "send_ts_ns": 6,
+      "seq": 42
+    },
+    "payload_hex": "00000001400c010000000142010101"
+  },
+  "frame_rects": {
+    "file": "frame_rects.bin",
+    "header": {
+      "canvas_h": 2880,
+      "canvas_w": 5120,
+      "capture_ts_ns": 1000000000,
+      "flags": 1,
+      "kind": 1,
+      "magic": "PLFR",
+      "part_count": 1,
+      "part_index": 0,
+      "payload_len": 60,
+      "rect_count": 2,
+      "send_ts_ns": 1000500000,
+      "seq": 1,
+      "version": 1
+    },
+    "rects": [
+      {
+        "data_hex": "000102030405060780818283",
+        "format": 1,
+        "h": 2,
+        "w": 4,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "data_hex": "102030ff102030ff102030ff102030ff",
+        "format": 2,
+        "h": 2,
+        "w": 2,
+        "x": 10,
+        "y": 6
+      }
+    ]
+  }
+}

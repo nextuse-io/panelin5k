@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Panelin5K Control
+GenericName=Display receiver control
+Comment=Status and settings of the Panelin5K receiver: receiving, overlay, workspace, brightness, volume, paired computers
+Exec=@BINDIR@/panelin5k-control
+Icon=panelin5k
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=mac;display;monitor;5k;thunderbolt;panelin5k;
+StartupWMClass=org.panelin5k.Control
+StartupNotify=true

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panelin5K — Panel Link 5K</title>
+<meta name="description" content="Turn your old 27-inch 5K iMac (tested: 2017 and 2019 models) into a 5120x2880 @ 60 Hz external display over Thunderbolt, and keep using the computer inside it.">
+<style>
+  :root { --bg:#0e1116; --fg:#e6e9ef; --mut:#9aa4b2; --acc:#4cc2ff; --card:#171c24; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:17px/1.6 system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--fg); }
+  a { color:var(--acc); }
+  header, section, footer { max-width: 980px; margin: 0 auto; padding: 56px 24px; }
+  header { padding-top: 96px; text-align:center; }
+  h1 { font-size: clamp(2.4rem, 7vw, 4rem); margin:0 0 8px; letter-spacing:-.02em; }
+  h2 { font-size: 1.7rem; margin: 0 0 20px; }
+  .tag { font-size: 1.3rem; color: var(--mut); max-width: 700px; margin: 0 auto 32px; }
+  .btn { display:inline-block; padding:12px 22px; border-radius:10px; background:var(--acc); color:#04121c; font-weight:600; text-decoration:none; margin:4px; }
+  .btn.alt { background:transparent; color:var(--acc); border:1px solid var(--acc); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; }
+  .card { background:var(--card); border-radius:14px; padding:20px; }
+  .card h3 { margin:0 0 6px; font-size:1.1rem; }
+  .card p { margin:0; color:var(--mut); font-size:.95rem; }
+  table { width:100%; border-collapse:collapse; font-size:.95rem; }
+  td, th { text-align:left; padding:10px 8px; border-bottom:1px solid #263041; }
+  th { color:var(--mut); font-weight:600; }
+  pre { background:var(--card); padding:16px; border-radius:10px; overflow:auto; font-size:.9rem; }
+  code { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  footer { color:var(--mut); font-size:.85rem; border-top:1px solid #263041; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Panelin5K</h1>
+  <p class="tag">Give your old 27″ 5K iMac a second life as a razor-sharp 5120×2880 @ 60&nbsp;Hz display — and keep the computer inside it.</p>
+  <a class="btn" href="https://github.com/nextuse-io/panelin5k#install">Install</a>
+  <a class="btn alt" href="https://github.com/nextuse-io/panelin5k">GitHub</a>
+  <a class="btn alt" href="#extend">Build a sender or receiver</a>
+</header>
+
+<section>
+  <h2>What it does</h2>
+  <div class="grid">
+    <div class="card"><h3>One Thunderbolt cable</h3><p>Video, audio, brightness and volume over the Thunderbolt network link. Auto-connects when the cable is plugged in.</p></div>
+    <div class="card"><h3>Full 5K, 60 fps</h3><p>Raw tiles instead of a video codec: no encoder latency, and text stays pixel-exact when the picture is still. Target: under 30 ms end to end.</p></div>
+    <div class="card"><h3>The iMac stays a computer</h3><p>The receiver runs on Linux (Omarchy) or an older macOS, so the machine underneath remains fully usable — as a Linux workstation, a server, or both.</p></div>
+    <div class="card"><h3>File transfer</h3><p>Drop a file into the Panelin5K Drop folder on one computer and it appears in the other's, over the same cable. Works both ways, even without using the iMac as a display.</p></div>
+    <div class="card"><h3>Private by design</h3><p>Pairing with a code, authenticated and encrypted sessions, and listeners bound to the Thunderbolt interface only.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>How it works</h2>
+  <p>A <strong>sender</strong> on the machine you work on captures the screen and ships only the changed tiles. A <strong>receiver</strong> on the iMac assembles and presents them at the panel's refresh rate. The two meet only at an open, documented protocol with golden test vectors, so either side can be re-implemented independently.</p>
+  <pre><code>your Mac / Linux PC  ──Thunderbolt──▶  iMac 5K
+  sender (capture, tiles, audio)       receiver (assemble, present, play)</code></pre>
+</section>
+
+<section>
+  <h2>Supported systems</h2>
+  <table>
+    <tr><th>Role</th><th>System</th><th>Status</th></tr>
+    <tr><td>Sender</td><td>macOS 14+</td><td>working</td></tr>
+    <tr><td>Sender</td><td>Linux (Omarchy / Hyprland)</td><td>working</td></tr>
+    <tr><td>Receiver</td><td>Linux on iMac18,3 (Omarchy)</td><td>working</td></tr>
+    <tr><td>Receiver</td><td>Linux on iMac19,1 (CachyOS)</td><td>working</td></tr>
+    <tr><td>Receiver</td><td>macOS 13+ on iMac18,3 and iMac19,1</td><td>working</td></tr>
+    <tr><td>Windows, other distros</td><td>—</td><td>wanted — see below</td></tr>
+  </table>
+</section>
+
+<section id="extend">
+  <h2>Extendability</h2>
+  <p>Want a Windows sender, a Fedora or Ubuntu receiver, or support for another panel? The repository is written so an AI coding agent (or a human) can add it without touching the other platforms.</p>
+  <ol>
+    <li>Check out the repository and give your agent the prompt in <a href="https://github.com/nextuse-io/panelin5k/blob/main/docs/AGENT-PROMPT.md"><code>docs/AGENT-PROMPT.md</code></a>.</li>
+    <li>It reads the architecture (<code>docs/ARCHITECTURE.md</code>), the wire contract (<code>PROTOCOL.md</code>) and the C header and golden vectors in <code>protocol/</code>.</li>
+    <li>It implements the new sender or receiver in its own directory, and proves it with the vector tests and the mock sender / mock receiver.</li>
+    <li>You measure fps and latency, add an install guide, and open a pull request.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>Get started</h2>
+<pre><code>git clone https://github.com/nextuse-io/panelin5k.git &amp;&amp; cd panelin5k
+linux/sender/install.sh install  # Linux sender
+./install.sh                     # Linux receiver on the iMac (Omarchy)</code></pre>
+  <p><strong>Security: only build it yourself.</strong> Panelin5K sees your whole screen and can control keyboard and mouse. Do not install a ready-built free version from anyone else and do not download it from other sites: a changed copy could record everything you see and type. Please do not pass on apps you built yourself. The only ready-made app is the signed one from the author.</p>
+  <p>The macOS app: the signed build from the author, or build it yourself with <a href="https://github.com/nextuse-io/panelin5k/blob/main/macos/BUILDING.md"><code>macos/BUILDING.md</code></a>. Full guides, troubleshooting and the macOS receiver are in the <a href="https://github.com/nextuse-io/panelin5k#readme">README</a>.</p>
+</section>
+
+<section>
+  <h2>Support</h2>
+  <p>Panelin5K is free and open source. If it saved you a monitor: <a href="https://ko-fi.com/nextuse">Ko-fi</a>. Thank you!</p>
+</section>
+
+<footer>
+  Free and open source under the GNU General Public License v3.0; third-party parts keep their own licences, and the 5K kernel patches are GPL-2.0 and ship as source only. Apple, Mac, iMac, macOS and Retina are trademarks of Apple Inc.; Thunderbolt is a trademark of Intel Corporation. Panelin5K is an independent project, not affiliated with or endorsed by them.
+</footer>
+</body>
+</html>

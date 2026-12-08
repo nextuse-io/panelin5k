@@ -1,0 +1,5 @@
+imac5k-lean-core-7.3.patch
+imac5k-stitch-layer-7.3.patch
+imac5k-stitch-hide-slave-7.3.patch
+amdgpu-hpd-skip-during-reset-7.3.patch
+amdgpu-vce-suspend-in-reset.patch

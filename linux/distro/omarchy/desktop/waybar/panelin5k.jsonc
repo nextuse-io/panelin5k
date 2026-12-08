@@ -1,0 +1,14 @@
+// Panelin5K Waybar module (desktop-integration.sh adds it as a managed block; any Waybar setup).
+// States (class): stopped, off, idle, pairing, connected. Tooltip: sender, Hz, updates/s, latency, levels.
+"custom/panelin5k": {
+  "exec": "@BINDIR@/panelin5k-ctl waybar --follow",
+  "return-type": "json",
+  "restart-interval": 5,
+  "format": "{}",
+  "tooltip": true,
+  "on-click": "@BINDIR@/panelin5k-ctl receiving toggle",
+  "on-click-right": "@BINDIR@/panelin5k-control",
+  "on-click-middle": "@BINDIR@/panelin5k-ctl overlay toggle",
+  "on-scroll-up": "@BINDIR@/panelin5k-ctl brightness +5%",
+  "on-scroll-down": "@BINDIR@/panelin5k-ctl brightness -5%"
+}

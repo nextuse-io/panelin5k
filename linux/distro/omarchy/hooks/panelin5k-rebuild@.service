@@ -1,0 +1,13 @@
+# background rebuild of the patched amdgpu for kernel %i (started by the pacman hook; also by `panelin5k-setup repair`).
+[Unit]
+Description=Panelin5K: rebuild the 5K amdgpu module for kernel %i
+
+[Service]
+Type=oneshot
+# A root system service has no $HOME otherwise, and the setup scripts need it.
+SetLoginEnvironment=yes
+Environment=PANELIN5K_KREL=%i
+ExecStart=@SETUP@ repair --yes --modules 5k
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=3h

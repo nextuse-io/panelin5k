@@ -1,0 +1,5 @@
+309acb5a17450c966b885dafaebbbe9b065d0f93bbca4efec9d28c3e07a2ed23  imac5k-lean-core-7.3.patch
+aac2af373d60bd4e22758fb8233dee1f1dd929a90887ce8f9a2e591940254b5c  imac5k-stitch-layer-7.3.patch
+99806a52e4ebaafe4febe2ccb1460d1f2c886841c6b6d35057f06de9f591d78b  imac5k-stitch-hide-slave-7.3.patch
+cd72a8028d1d7550d751eb93762a5918b89feb7d370513b5083ebb7f7be0c07b  amdgpu-hpd-skip-during-reset-7.3.patch
+045803dfa8b9bf2ceb533b924d1f0d7b9538c0e58517f8f942c12ccc4279afc3  amdgpu-vce-suspend-in-reset.patch

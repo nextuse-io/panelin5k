@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Panelin5K: a prompt glyph (chevron + cursor) on a dark tile; no bridge, link line or cable. -->
+  <rect x="4" y="4" width="56" height="56" rx="12" fill="#17171d"/>
+  <rect x="4.75" y="4.75" width="54.5" height="54.5" rx="11.25" fill="none" stroke="#3a3b46" stroke-width="1.5"/>
+  <path d="M17 21 L29 32 L17 43" fill="none" stroke="#8fb4ff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M34 43 H47" fill="none" stroke="#e8e8ec" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="47" cy="20" r="4.5" fill="none" stroke="#8fb4ff" stroke-width="3"/>
+</svg>
