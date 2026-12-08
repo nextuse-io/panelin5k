@@ -10,6 +10,7 @@ Start with `panelin5k-ctl status` (or the Panelin5K Control app) and `panelin5k-
 | "5K is missing" notification, picture is not 5120×2880 | The running kernel has the stock `amdgpu` | `panelin5k-setup repair`, then reboot |
 | Pairing code does not match or pairing fails | Wrong computer, or an old pairing | In the control app: paired computers, forget. Pair again |
 | Works, but fps or latency is poor | Link or compositor | `panelin5k-ctl status` shows Gbit/s and recv→present ms. Expect about 10.6 Gbit/s at full motion, recv→present p50 about 17 ms |
+| **White noise** on the iMac from a Linux sender (since Omarchy 4.6) | PipeWire 1.6 (Omarchy 4.6) makes `pw-record` write its output as a Sun AU file with big-endian samples; senders built before the fix send those bytes as s16le | Update the sender: `git pull`, then `linux/sender/install.sh install` (it rebuilds, restarts the service and checks the audio). `linux/sender/install.sh status` shows "old sender running without pw-record --raw" while an old build still runs |
 | No sound on the iMac | Audio driver not loaded for this kernel | `panelin5k-setup status` (audio line), `dkms status`, reboot after a kernel update |
 | Brightness/volume keys do not follow the Mac | Receiver not running, or autobright adjusting | Check the status; with `autobright` on, the value can drift after a slider change |
 | Receiver unreachable from the Mac but listening | Firewall | `panelin5k-setup install firewall` |

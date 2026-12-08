@@ -61,7 +61,7 @@ Several iMacs: run one instance per iMac. `panelin5k-send --instance a --receive
 | Control | `ctl.rs` | The socket, `panelin5k-send ctl`, the pairing prompt (notification + floating terminal) when there is no terminal. |
 | Send | `stream.rs` | Newest capture wins (damage merged), at most `max_inflight` frames unapplied, payload buffers pooled. FULL frames become one band per stripe; other rects go largest-first onto the least-loaded part (as in `Streamer.swift`). |
 | Link | `link.rs`, `discover.rs` | Adapted from `linux/tools/mock-sender`. mDNS on `thunderbolt*` (both service names, de-duplicated by id), scoped link-local, `SO_BINDTODEVICE`, pairing, auth, ping clock sync. |
-| Audio | `audio.rs` | `pw-record` s16 stereo 48 kHz → 240-frame packets. Uses a null sink `panelin5k` set as the default (restored at exit), or the monitor of the current output. |
+| Audio | `audio.rs` | `pw-record --raw` s16 stereo 48 kHz → 240-frame packets (`--raw` is required: PipeWire 1.6 otherwise writes a big-endian AU file to the pipe, white noise on the receiver). Uses a null sink `panelin5k` set as the default (restored at exit), or the monitor of the current output. |
 
 ## Tested
 - `cargo test`: 10 unit tests (planner cases, NV12 known colours, swizzle, parallel vs single conversion, tile diff).

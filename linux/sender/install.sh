@@ -18,6 +18,9 @@
 #   noctalia Noctalia bar widget, panel and /p5k menu         ~/.local/share/noctalia/plugins/panelin5k-sender
 #                                                             + [widget.panelin5k] in ~/.config/noctalia/config.toml
 #
+# After installing (and in status) the audio check reports the PipeWire version and warns when a sender built
+# before the PipeWire 1.6 fix (Omarchy 4.6: pw-record needs --raw) is still running; it changes nothing.
+#
 # Options:
 #   --only LIST    comma-separated components (default: all)
 #   --no-enable    install the unit but do not enable/start it
@@ -394,6 +397,26 @@ install_firewall() {
   fw install sender || say "firewall: not set. Files from the iMac to this desktop need: sudo ufw allow in on thunderbolt0 to any port 47803 proto tcp"
 }
 
+# PipeWire 1.6 (shipped with Omarchy 4.6) writes pw-record's stdout as a Sun AU file (big-endian samples) unless
+# --raw is given, so a sender built before that fix streams white noise to the iMac. The build here passes --raw
+# (src/audio.rs); this only reports the version and catches an old sender that is still running.
+pipewire_version() { pw-record --version 2>/dev/null | sed -n 's/^Linked with libpipewire //p' | head -n 1; }
+version_ge() { [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" == "$2" ]]; }   # $1 >= $2
+old_audio_capture() { # pw-record processes (by name, not a command-line search) of a sender, without --raw
+  pgrep -a -x pw-record 2>/dev/null | grep -F 'node.name = panelin5k-sender' | grep -v -- ' --raw ' || true
+}
+check_audio() {
+  command -v pw-record >/dev/null || { say "audio: pw-record (pipewire) not found: the iMac gets no sound"; return 0; }
+  local v; v=$(pipewire_version)
+  if [[ -n $v ]] && version_ge "$v" 1.6; then
+    say "audio: PipeWire $v (Omarchy 4.6 or newer): recording with pw-record --raw"
+  fi
+  if [[ -n $(old_audio_capture) ]]; then
+    say "audio: a sender built before the PipeWire 1.6 fix is still running (white noise on the iMac)."
+    say "       restart it: systemctl --user restart $UNIT (or quit the one started by hand)"
+  fi
+}
+
 uninstall_noctalia() {
   if has_noctalia; then
     (( DRY )) || noctalia msg plugins disable "$NOCTALIA_ID" >/dev/null 2>&1 || true
@@ -449,6 +472,10 @@ status_all() {
   [[ -f $DATA/applications/app.panelin5k.Sender.desktop ]] && st app installed || st app "not installed"
   [[ -f $PLUGIN/.panelin5k-sender-managed ]] && st plugin installed || st plugin "not installed"
   has_block "$MENU" && st menu installed || st menu "not installed"
+  if command -v pw-record >/dev/null; then
+    if [[ -n $(old_audio_capture) ]]; then st audio "old sender running without pw-record --raw: white noise on the iMac, restart it"
+    else st audio "PipeWire $(pipewire_version || true)"; fi
+  else st audio "pw-record missing (no sound)"; fi
   [[ -x $FW ]] && st firewall "$("$FW" status sender 2>&1 | sed 's/^ *firewall: //' | head -1)" || st firewall "not available"
   if has_noctalia; then
     local noctalia_plugins
@@ -473,6 +500,7 @@ case $cmd in
     echo "Panelin5K sender: install"
     migrate_old_names
     for c in bin systemd app plugin menu firewall noctalia; do want "$c" && "install_$c"; done
+    (( DRY )) || check_audio
     echo "done. The iMac display appears when the Thunderbolt cable is connected; click the Panelin5K bar icon to open the panel (Connect/Disconnect)." ;;
   uninstall) echo "Panelin5K sender: uninstall"; uninstall_all ;;
   status) echo "Panelin5K sender:"; status_all ;;

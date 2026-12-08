@@ -65,10 +65,17 @@ impl Drop for AudioSetup {
 
 pub struct AudioStats { pub packets: AtomicU64, pub bytes: AtomicU64 }
 
+/// `pw-record` options for the wire format (PROTOCOL.md §7: s16le, stereo, 48 kHz).
+/// `--raw` is required: without it PipeWire 1.6 (Omarchy 4.6) writes "-" (stdout) as a Sun AU file, a `.snd`
+/// header followed by big-endian samples, which the receiver plays as loud white noise. Older pw-cat versions
+/// wrote raw PCM to stdout, so this broke silently on the update.
+pub const PW_RECORD_ARGS: [&str; 11] =
+    ["--raw", "--format", "s16", "--rate", "48000", "--channels", "2", "--latency", "5ms", "--media-category", "Capture"];
+
 /// Spawns `pw-record` and forwards its output; returns the child (killed by the caller at stop).
 pub fn start(mut sock: TcpStream, extra: Vec<String>, stop: Arc<AtomicBool>, stats: Arc<AudioStats>) -> Res<Child> {
     let mut child = Command::new("pw-record")
-        .args(["--format", "s16", "--rate", "48000", "--channels", "2", "--latency", "5ms", "--media-category", "Capture"])
+        .args(PW_RECORD_ARGS)
         // stream.capture.sink: record what the sink plays (its monitor) instead of a source.
         .args(["-P", "{ node.name = panelin5k-sender node.description = \"Panelin5K sender\" stream.capture.sink = true }"])
         .args(&extra)
@@ -89,4 +96,21 @@ pub fn start(mut sock: TcpStream, extra: Vec<String>, stop: Arc<AtomicBool>, sta
         }
     })?;
     Ok(child)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pw_record_writes_raw_s16le_stereo_48k() {
+        let a = PW_RECORD_ARGS;
+        let val = |k: &str| a.iter().position(|x| *x == k).map(|i| a[i + 1]);
+        assert!(a.contains(&"--raw"), "without --raw pw-record 1.6 writes a big-endian AU file");
+        assert_eq!(val("--format"), Some("s16"));
+        assert_eq!(val("--rate"), Some("48000"));
+        assert_eq!(val("--channels"), Some("2"));
+        // The packet header announces exactly this format.
+        assert_eq!(FRAMES * 4, 960);
+    }
 }

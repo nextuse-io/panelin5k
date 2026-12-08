@@ -12,6 +12,10 @@ or macOS (`../macos-receiver.md`). Install the receiver first, so the sender fin
   not work.
 - **Tools:** `git`, `cargo` (the installer sets up rustup's stable toolchain if it is missing), PipeWire for audio
   (`pw-record`, `pactl`).
+- **Omarchy 4.6 / PipeWire 1.6:** supported from this version on (tested with Omarchy 4.6.0, PipeWire 1.6.12). PipeWire
+  1.6 changed what `pw-record` writes to a pipe, and older sender builds send white noise to the iMac. If you
+  installed the sender before updating to Omarchy 4.6, run `git pull` and `linux/sender/install.sh install` again.
+  The installer reports the PipeWire version and warns while an old build is still running.
 - About 1 GB free for the build.
 
 ## Install
