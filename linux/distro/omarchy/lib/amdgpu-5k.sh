@@ -54,6 +54,16 @@ d5k_prepare() {
 		pr="$("${git[@]}" show "$x:$pb" | sed -n 's/^pkgrel=//p')"
 		if [[ $ver == "$KVER" && $pr == "$rel" ]]; then c="$x"; break; fi
 	done < <("${git[@]}" log --format='%H %ct' origin/HEAD -- "$pb")
+	# A rebased recipe commit can be stamped shortly after the package it built:
+	# accept the oldest matching one from the following day.
+	if [[ -z $c ]]; then
+		while read -r x ct; do
+			(( ct > built && ct <= built + 86400 )) || continue
+			ver="$("${git[@]}" show "$x:$pb" | sed -n 's/^pkgver=//p')"
+			pr="$("${git[@]}" show "$x:$pb" | sed -n 's/^pkgrel=//p')"
+			[[ $ver == "$KVER" && $pr == "$rel" ]] && c="$x"
+		done < <("${git[@]}" log --format='%H %ct' origin/HEAD -- "$pb")
+	fi
 	[[ -n $c ]] || die "linux-omarchy ${KVER}-${rel} (built $(date -d "@$built" '+%F %T')) is not in ${OMARCHY_PKGS_REPO} -- cannot reproduce ${KREL}'s source. Nothing installed."
 	dir="$WORK/omarchy-patches-${c:0:12}"; mkdir -p "$dir"
 	while read -r name; do
@@ -66,7 +76,7 @@ d5k_prepare() {
 		fi
 		BASE_PATCHES+=("$dir/${name%.zst}")
 	done < <("${git[@]}" show "$c:$pb" | awk '/^source=\(/{f=1;next} f&&/^\)/{exit} f' \
-		| sed 's/#.*//; s/{[^}]*}//g; s/[[:space:]]//g' | grep -E '\.patch(\.zst)?$')
+		| sed 's/#.*//; s/{[^}]*}//g; s/[[:space:]]//g' | grep -E '\.patch(\.zst)?$' | grep -vE '^(nvidia[0-9]*|ipu7)-')   # those patch other source trees
 	(( ${#BASE_PATCHES[@]} )) || die "found no patches in linux-omarchy's PKGBUILD at ${c:0:12}"
 	BASE_ID="omarchy-pkgs.${c:0:12}"
 	say "${PKGBASE} ${KVER}-${rel}: source = kernel.org ${KVER} + omarchy-pkgs ${c:0:12} (${#BASE_PATCHES[@]} patches)"

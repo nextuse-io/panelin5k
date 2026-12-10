@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# panelin5k-system: one installer for the iMac18,3 receiver's system prerequisites.
+# panelin5k-system: one installer for the iMac18,3 and iMac19,1 receiver's system prerequisites.
 #
 #   panelin5k-system.sh status
 #   panelin5k-system.sh apply  [--dry-run] [--yes] <boot|5k|igpu|audio|thunderbolt|all>...
@@ -30,6 +30,8 @@ HW="$HW_ROOT/imac-5k"
 IG="$HW_ROOT/imac18-3/igpu"
 # shellcheck source=lib/limine-cmdline.sh
 . "$HERE/lib/limine-cmdline.sh"
+# shellcheck source=lib/models.sh
+. "$HERE/lib/models.sh"
 
 DRY=0; YES=0
 KREL="$(uname -r)"
@@ -43,7 +45,8 @@ run()  { if ((DRY)); then printf '  [dry-run] %s\n' "$*"; else "$@"; fi; }
 confirm() { ((YES || DRY)) && return 0; local a; read -rp "$1 [y/N] " a </dev/tty; [[ $a == [yY]* ]]; }
 
 # ── common facts ──────────────────────────────────────────────────────────────
-is_imac() { [[ $(cat /sys/class/dmi/id/product_name 2>/dev/null) == iMac18,3 ]]; }
+is_imac() { model_supported; }
+is_183() { [[ $P5K_MODEL == iMac18,3 ]]; }   # parts built for that model only (igpu)
 newest_kernel() { local d; for d in /usr/lib/modules/*/kernel; do basename "$(dirname "$d")"; done | sort -V | tail -1; }
 TARGET_KREL="${PANELIN5K_KREL:-$(newest_kernel)}"; TARGET_KREL="${TARGET_KREL:-$KREL}"
 uki_for() { local pb; pb="$(cat "/usr/lib/modules/$1/pkgbase" 2>/dev/null || echo linux)"; echo "/boot/EFI/Linux/omarchy_${pb}.efi"; }
@@ -146,7 +149,7 @@ k5_remove() {
 IGPU_OPTS=(snd_hda_core.gpu_bind=0 i915.disable_display=1 i915.vbt_firmware=imac18-3/headless-vbt.bin module_blacklist=i2c_i801)
 IGPU_RULES=(61-imac-dri-names.rules 62-imac-smbus-acpi.rules)
 igpu_state() {
-    is_imac || { echo "n/a (not an iMac18,3)"; return; }
+    is_183 || { echo "n/a (not an iMac18,3)"; return; }
     local have=0 total=8 c
     [[ -f /usr/lib/firmware/imac18-3/headless-vbt.bin ]] && ((have++))
     [[ -f /etc/udev/rules.d/${IGPU_RULES[1]} ]] && ((have++))
@@ -160,7 +163,7 @@ igpu_state() {
     else echo "partial ($have/$total; reboot needed if set_os/i915 items are the missing ones)"; fi
 }
 igpu_apply() {
-    is_imac || { warn "not an iMac18,3"; return 1; }
+    is_183 || { warn "not an iMac18,3"; return 1; }
     if ! command -v iasl >/dev/null || ! pacman -Q intel-media-driver >/dev/null 2>&1; then
         say "installing acpica and intel-media-driver"
         run sudo pacman -S --needed --noconfirm acpica intel-media-driver || return 1
@@ -198,6 +201,7 @@ TXT
     say "igpu: done. Reboot, then check:  $IG/scripts/igpu-check"
 }
 igpu_remove() {
+    is_183 || { note "igpu is for the iMac18,3 only: nothing to remove"; return 0; }
     local c o
     run sudo rm -f /etc/initcpio/post/imac-setos /usr/local/bin/imac-backlight-nvram /etc/systemd/system/imac-backlight-nvram.service \
         /etc/mkinitcpio.conf.d/zz-imac-igpu.conf /etc/initcpio/acpi_override/imac-bcl100.aml /usr/lib/firmware/imac18-3/headless-vbt.bin
@@ -238,7 +242,7 @@ audio_rival() { # other DKMS packages that build snd-hda-codec-cs8409 and would 
     done
 }
 audio_state() {
-    is_imac || { echo "n/a (not an iMac18,3)"; return; }
+    is_imac || { echo "n/a (not a supported iMac)"; return; }
     local dk=no loaded=no ours=no mods dkms_out
     dkms_out="$(dkms status 2>/dev/null)"; mods="$(lsmod 2>/dev/null)"
     [[ $dkms_out == *"$AUDIO_DKMS"*"$TARGET_KREL"*installed* ]] && dk=yes
@@ -249,7 +253,7 @@ audio_state() {
     else echo not-applied; fi
 }
 audio_apply() {
-    is_imac || { warn "not an iMac18,3"; return 1; }
+    is_imac || { warn "not a supported iMac"; return 1; }
     local t missing=() pkgs=()
     for t in dkms patch git gcc make wget tar; do command -v "$t" >/dev/null || missing+=("$t"); done
     for t in "${missing[@]}"; do case $t in gcc|make) pkgs+=(base-devel) ;; *) pkgs+=("$t") ;; esac; done
@@ -271,7 +275,7 @@ TXT
     confirm "Install the iMac audio driver?" || return 1
     dkms status 2>/dev/null | grep -q "$AUDIO_DKMS.*broken" && { say "removing a broken DKMS registration"; run sudo dkms remove "$AUDIO_DKMS/$AUDIO_DKMS_VER" --all; }
     if ((DRY)); then
-        printf '  [dry-run] clone/fetch %s into %s, checkout %s, apply %s, run install-imac18-3.sh as root\n' "$AUDIO_REPO" "$AUDIO_SRC" "$AUDIO_PIN" "$AUDIO_PATCH"
+        printf '  [dry-run] clone/fetch %s into %s, checkout %s, apply %s, run the upstream installer as root\n' "$AUDIO_REPO" "$AUDIO_SRC" "$AUDIO_PIN" "$AUDIO_PATCH"
     else
         mkdir -p "$(dirname "$AUDIO_SRC")"
         if [[ -d $AUDIO_SRC/.git ]]; then git -C "$AUDIO_SRC" fetch --quiet origin || return 1
@@ -284,7 +288,10 @@ TXT
             [[ -f $AUDIO_PATCH_73 ]] || { warn "audio patch missing: $AUDIO_PATCH_73"; return 1; }
             patch -d "$AUDIO_SRC" -p1 --force <"$AUDIO_PATCH_73" >/dev/null || { warn "the 7.3 audio patch does not apply: it needs re-porting"; return 1; }
         fi
-        (cd "$AUDIO_SRC" && sudo ./install-imac18-3.sh) || { warn "the DKMS build failed (most often missing linux-headers for $KREL)"; return 1; }
+        # Upstream's wrapper refuses every model but the 18,3; the iMac19,1 has the same codec, so call the
+        # driver script it wraps.
+        local installer=(./install-imac18-3.sh); is_183 || installer=(bash ./install.cirrus.driver.sh -i)
+        (cd "$AUDIO_SRC" && sudo "${installer[@]}") || { warn "the DKMS build failed (most often missing linux-headers for $KREL)"; return 1; }
         if [[ $TARGET_KREL != "$KREL" ]]; then
             say "also building for the pending kernel $TARGET_KREL"
             sudo dkms install "$AUDIO_DKMS/$AUDIO_DKMS_VER" -k "$TARGET_KREL" >/dev/null || warn "build for $TARGET_KREL failed: audio would be silent on its first boot"
@@ -324,13 +331,13 @@ thunderbolt_remove() { run sudo rm -f "$TB_CONF"; say "thunderbolt: boot-time lo
 preflight() {
     local rc=0
     say "preflight"
-    is_imac && ok "iMac18,3" || { bad "not an iMac18,3"; rc=1; }
+    is_imac && ok "$P5K_MODEL" || { bad "not an iMac18,3 or iMac19,1"; rc=1; }
     hyprctl monitors 2>/dev/null | grep -q 5120x2880 && ok "5120x2880 output present" || { bad "no 5120x2880 output (5k module?)"; rc=1; }
     local r; r="$(ls /dev/dri/by-path/*render 2>/dev/null | tr '\n' ' ')"; note "render nodes: ${r:-none}"
-    [[ -e /sys/bus/pci/devices/0000:00:02.0 ]] && ok "Intel HD 630 visible" || { bad "Intel iGPU hidden (igpu module + reboot) -- needed for HEVC decode only"; }
+    if is_183; then [[ -e /sys/bus/pci/devices/0000:00:02.0 ]] && ok "Intel HD 630 visible" || { bad "Intel iGPU hidden (igpu module + reboot) -- needed for HEVC decode only"; }; fi
     command -v vainfo >/dev/null && vainfo 2>&1 | grep -qi 'iHD' && ok "VA-API iHD driver" || note "no iHD VA-API driver yet"
     ls /sys/class/net | grep -q '^thunderbolt' && ok "thunderbolt interface present" || note "no thunderbolt* interface (cable not connected / not enrolled)"
-    local ks; ks="$(uname -r | cut -d. -f1-2)"; [[ " 7.1 7.2 " == *" $ks "* ]] && ok "kernel series $ks is supported by the 5K patch" || { bad "kernel series $ks is not verified for the 5K patch"; rc=1; }
+    local ks; ks="$(uname -r | cut -d. -f1-2)"; [[ " $(model_series) " == *" $ks "* ]] && ok "kernel series $ks is supported by the 5K patch" || { bad "kernel series $ks is not verified for the 5K patch"; rc=1; }
     [[ $TARGET_KREL != "$KREL" ]] && { amdgpu_patched_for "$TARGET_KREL" && ok "next kernel $TARGET_KREL already has the patched amdgpu" || { bad "next kernel $TARGET_KREL has NO patched amdgpu: run 'apply 5k' before rebooting"; rc=1; }; }
     return $rc
 }
@@ -350,7 +357,7 @@ case $cmd in
     preflight) preflight ;;
     apply|remove)
         ((${#mods[@]})) || usage
-        is_imac || { warn "this is not an iMac18,3; refusing"; exit 1; }
+        is_imac || { warn "this is not an iMac18,3 or iMac19,1; refusing"; exit 1; }
         [[ $cmd == remove ]] && mapfile -t mods < <(printf '%s\n' "${mods[@]}" | tac)
         for m in "${mods[@]}"; do hdr=$([[ $m == 5k ]] && echo k5 || echo "$m"); say "$cmd $m"; "${hdr}_${cmd}" || { warn "$m: $cmd failed; stopping"; exit 1; }; done ;;
     *) usage ;;

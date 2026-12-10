@@ -1,6 +1,6 @@
 # linux/distro/omarchy
 
-`panelin5k-system.sh` sets up the iMac18,3's system prerequisites in one go:
+`panelin5k-system.sh` sets up the system prerequisites of an iMac18,3 or iMac19,1 (`lib/models.sh` says what differs) in one go:
 
 ```sh
 ./panelin5k-system.sh status                 # read-only

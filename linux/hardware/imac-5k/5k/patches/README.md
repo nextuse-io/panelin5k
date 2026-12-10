@@ -44,3 +44,14 @@ The `7.2/` set ported by hand to the CachyOS 7.3.7-2 source (exact `git apply`, 
 
 CachyOS's own iMac 5K commit (`ce52724a73`, `imac5K_support`) is DMI-gated to iMac20,1/20,2 and stays inert on the iMac18,3 and 19,1. On an iMac20,x both would be active; that combination is untested.
 
+## Set `7.3-omarchy/`
+The `7.3-cachyos/` set re-based on `linux-omarchy` 7.3.6 (kernel.org plus Omarchy's patches). Licences and origin are the same.
+
+| Patch | What differs from `7.3-cachyos/` |
+|---|---|
+| `imac5k-lean-core-7.3.patch` | The genlock hunk in `dm_enable_per_frame_crtc_master_sync()` is placed without CachyOS's iMac20,x context |
+| `imac5k-stitch-layer-7.3.patch` | Two hunks in `amdgpu_dm_commit_planes()` (peer cursor disable, peer plane flip) re-placed around Omarchy's display patches |
+| the other three | Identical files |
+
+It needs Omarchy's patches underneath: on plain kernel.org 7.3.6 the stitch layer does not apply, so the build of a plain Arch 7.3 kernel stops without installing anything, and `check-kernel-support.sh` (kernel.org source) reports a failure for this set. Checked on an iMac19,1, `linux-omarchy` 7.3.6-15: builds, headers and vermagic match, stitched 5120×2880@60. All five patches also apply to the 7.3.6-17 source (not built). Not tested on an iMac18,3.
+

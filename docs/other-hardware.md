@@ -11,7 +11,7 @@ receiver system (Intel GPU, audio, brightness) differs per model.
 | Model | GPU | Status |
 |---|---|---|
 | iMac18,3 (2017) | Radeon Pro 570/575/580 (Polaris) | **Supported** on Omarchy: every module, one-command install |
-| iMac19,1 (2019) | Radeon Pro 570X–580X, Vega 48 | **5K and speakers work** on CachyOS (`install/receiver-cachyos.md`); `igpu` is 18,3-only; the Omarchy installer refuses this model |
+| iMac19,1 (2019) | Radeon Pro 570X–580X, Vega 48 | **5K and speakers work** on CachyOS (`install/receiver-cachyos.md`) and on Omarchy with kernel 7.3 (`install/receiver-omarchy.md`; tested with a Radeon 570X-class Polaris, not Vega); `igpu` is 18,3-only |
 | iMac20,1 / 20,2 (2020) | Radeon Pro 5300–5700 XT (Navi) | Untested. Has Apple's T2 chip: installing Linux takes more effort (T2 kernel support, see https://t2linux.org); after that Panelin5K should be possible. CachyOS's kernel has its own 5K patch for these, gated by DMI; both active together is untested |
 | iMac15,1, iMac17,1 (2014–2015), iMacPro1,1 | older Radeon / Vega | Untested, but may work after adapting the code. Named by the 5K patch as the same panel type |
 | 21.5" iMacs | – | Not a 5K panel; nothing to do |

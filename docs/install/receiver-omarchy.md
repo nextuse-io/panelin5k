@@ -1,9 +1,10 @@
-# Receiver on Omarchy (iMac18,3)
+# Receiver on Omarchy (iMac18,3, iMac19,1)
 
-Turns an iMac18,3 (27" 5K, 2017) running Omarchy into a 5K60 display for a Mac over a Thunderbolt 3 cable.
+Turns an iMac18,3 (27" 5K, 2017) or iMac19,1 (2019) running Omarchy into a 5K60 display for a Mac over a Thunderbolt 3 cable.
 
 ## Before you start
-- iMac18,3 with a current **Omarchy** install (Limine boot, UKI), kernel series **7.1 or 7.2** (see `docs/KERNEL-SUPPORT.md`).
+- iMac18,3 or iMac19,1 with a current **Omarchy** install (Limine boot, UKI). Kernel series (see `docs/KERNEL-SUPPORT.md`): iMac18,3 **7.1 or 7.2**, iMac19,1 **7.3**.
+- **iMac19,1:** the default modules are `5k,audio,thunderbolt`. `igpu` is built for the iMac18,3 only, and `boot` has not been run on a 19,1. The steps were tested by hand on a 19,1; the one command has not been run on one end to end.
 - About 10 GB free in `$HOME` (the 5K build downloads the kernel source), network access, `sudo`.
 - **Make a Limine snapshot first** (or boot-entry test copy). The boot-related modules change `/boot` and the kernel command line; a snapshot is your way back.
 - A Thunderbolt 3 cable, and the Mac with Panelin5K installed.

@@ -75,7 +75,7 @@ log) printf "%s 1900000000\n%s 1700000000\n" 22222222222222222222222222222222222
 show) path=${2#*:}; rev=${2%%:*}
   if [[ $path == *PKGBUILD ]]; then
     rel=$FAKE_PKGREL; [[ $rev == 2222* ]] && rel=$((FAKE_PKGREL + 1))
-    printf "pkgbase=linux-omarchy\npkgver=%s\npkgrel=%s\nsource=(\n  https://cdn.kernel.org/linux-%s.tar.xz # upstream\n  config\n  0001-omarchy-one.patch\n  0002-omarchy-two.patch.zst\n)\n" "$FAKE_KVER" "$rel" "$FAKE_KVER"
+    printf "pkgbase=linux-omarchy\npkgver=%s\npkgrel=%s\nsource=(\n  https://cdn.kernel.org/linux-%s.tar.xz # upstream\n  config\n  0001-omarchy-one.patch\n  0002-omarchy-two.patch.zst\n  nvidia-0001-a.patch\n  nvidia580-0001-b.patch\n  ipu7-0001-c.patch\n)\n" "$FAKE_KVER" "$rel" "$FAKE_KVER"
   elif [[ $path == *.zst ]]; then echo "omarchy patch ${path##*/}"
   else echo "omarchy patch ${path##*/}"; fi;;
 esac'
@@ -105,7 +105,7 @@ new_root() { # new_root <dir>: a fresh Omarchy-like system
 	echo "uki old" >"$r/boot/EFI/BOOT/BOOTX64.EFI"
 	echo "shadow" >"$r/boot/limine/limine.conf"
 }
-for v in 7.2.15 7.2.14 7.3.1; do make_tarball "$v"; done
+for v in 7.2.15 7.2.14 7.3.1 7.4.1; do make_tarball "$v"; done
 printf 'NAME="Arch Linux"\nID=arch\n' >"$FIX/os-release-arch"   # Omarchy's os-release ID
 
 # ── runner ─────────────────────────────────────────────────────────────────
@@ -185,7 +185,12 @@ s_omarchy_restore() {
 }
 # 5. unsupported series: refuse, change nothing.
 s_unsupported() {
-	local r="$T/r5"; new_root "$r"; add_kernel "$r" 7.3.1-1-omarchy linux-omarchy
+	local r="$T/r5"; new_root "$r"; add_kernel "$r" 7.4.1-1-omarchy linux-omarchy
+	FAKE_KVER=7.4.1 run "$r" 7.4.1-1-omarchy 0
+}
+# 5b. linux-omarchy 7.3: its own patch set (7.3-omarchy).
+s_omarchy_73() {
+	local r="$T/r5b"; new_root "$r"; add_kernel "$r" 7.3.1-1-omarchy linux-omarchy
 	FAKE_KVER=7.3.1 run "$r" 7.3.1-1-omarchy 0
 }
 # 6. plain Arch kernel (pkgbase linux): kernel.org source only; the VCE3 fix is
@@ -224,6 +229,7 @@ scenario omarchy-latest s_omarchy_latest
 scenario omarchy-build-only s_omarchy_build_only
 scenario omarchy-restore s_omarchy_restore
 scenario unsupported-series s_unsupported
+scenario omarchy-7.3 s_omarchy_73
 scenario arch-linux s_arch_linux
 scenario usage s_usage
 scenario tampered-patch s_tampered_patch

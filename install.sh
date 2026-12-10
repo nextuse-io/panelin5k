@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Panelin5K receiver installer for an iMac18,3 running Omarchy.
+# Panelin5K receiver installer for an iMac18,3 or iMac19,1 running Omarchy.
 #   git clone <repo> && ./install.sh [panelin5k-setup options]
 #   curl -fsSL <raw url>/install.sh | bash -s -- [options]     (fetches the pinned release, then runs the same thing)
 # All the work is in linux/distro/omarchy/panelin5k-setup (preflight, system modules, receiver, integration, firewall).

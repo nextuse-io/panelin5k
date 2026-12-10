@@ -7,7 +7,7 @@
 pkgname=panelin5k-receiver
 pkgver=0.1.0
 pkgrel=1
-pkgdesc='Use an iMac18,3 as a 5K60 external display over Thunderbolt (receiver, control app, installer)'
+pkgdesc='Use an iMac18,3 or iMac19,1 as a 5K60 external display over Thunderbolt (receiver, control app, installer)'
 arch=(x86_64)
 url='https://github.com/nextuse-io/panelin5k'
 # GPL-3.0-only: our code. MIT: third-party files. GPL-2.0-only: the kernel patches under linux/hardware/imac-5k/5k/patches

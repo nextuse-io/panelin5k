@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
-# panelin5k-setup: one command from stock Omarchy to a working Panelin5K receiver on an iMac18,3.
+# panelin5k-setup: one command from stock Omarchy to a working Panelin5K receiver on an iMac18,3 or iMac19,1.
 #
 #   panelin5k-setup preflight                      read-only checks (stage 0)
 #   panelin5k-setup install [options] [STAGE...]   stages: system receiver integration firewall hooks (default: all)
@@ -14,7 +14,7 @@
 # Options:
 #   --yes, -y           no questions (the system modules still show what they change)
 #   --dry-run           print what would run, change nothing
-#   --modules LIST      system modules to apply, comma separated (default: boot,5k,igpu,audio,thunderbolt)
+#   --modules LIST      system modules to apply, comma separated (default: boot,5k,igpu,audio,thunderbolt; iMac19,1: 5k,audio,thunderbolt)
 #   --bindir DIR        where the receiver binaries go (default ~/.local/bin)
 #   --workspace WS      receiver window workspace for the Omarchy integration (default 9)
 #   --binary FILE|URL   receiver stage: install a release tarball (see linux/tools/release.sh) instead of building; needs FILE.sha256 and FILE.sha256.asc next to it
@@ -30,8 +30,10 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 LINUX="$(cd "$HERE/../.." && pwd)"
 SYS="$HERE/panelin5k-system.sh"
+# shellcheck source=lib/models.sh
+. "$HERE/lib/models.sh"
 DRY=0; YES=0; BINDIR="$HOME/.local/bin"; WORKSPACE=9
-MODULES="boot,5k,igpu,audio,thunderbolt"; MODULES_SET=0; BINARY=""; PUBKEY="$HERE/panelin5k-release.pub"; ALLOW_UNSIGNED=0
+MODULES="$(model_modules)"; MODULES_SET=0; BINARY=""; PUBKEY="$HERE/panelin5k-release.pub"; ALLOW_UNSIGNED=0
 STATE_DIR="${PANELIN5K_STATE_DIR:-/var/lib/panelin5k}"
 # Installed before the rename (oMarcLink): keep using its state until the old system pieces are replaced.
 [[ -z ${PANELIN5K_STATE_DIR:-} && ! -d /var/lib/panelin5k && -d /var/lib/omarclink ]] && STATE_DIR=/var/lib/omarclink
@@ -79,12 +81,12 @@ stamp() { printf '{"at":"%s","kernel":"%s","version":"%s"}' "$(date -Is)" "$(una
 preflight() {
     local rc=0 d
     say "stage 0: preflight"
-    [[ $(cat /sys/class/dmi/id/product_name 2>/dev/null) == iMac18,3 ]] && ok "iMac18,3" || { bad "not an iMac18,3 (this installer targets that machine only)"; rc=1; }
+    model_supported && ok "$P5K_MODEL" || { bad "not an iMac18,3 or iMac19,1 (this installer targets those machines only)"; rc=1; }
     [[ -r /etc/arch-release ]] && ok "Arch-based" || { bad "not Arch/Omarchy: see docs for the other-distro recipe"; rc=1; }
     [[ -d /usr/share/omarchy || -n ${OMARCHY_PATH:-} ]] && ok "Omarchy present" || note "Omarchy not found: desktop integration will skip its menu/plugin parts"
     [[ -f /etc/default/limine || -f /boot/limine.conf ]] && ok "Limine" || { bad "Limine not found (boot modules need Limine + UKI)"; rc=1; }
     local ks; ks="$(uname -r | cut -d. -f1-2)"
-    [[ " 7.1 7.2 " == *" $ks "* ]] && ok "kernel series $ks supported by the 5K patch" || { bad "kernel series $ks is not verified for the 5K patch"; rc=1; }
+    [[ " $(model_series) " == *" $ks "* ]] && ok "kernel series $ks supported by the 5K patch" || { bad "kernel series $ks is not verified for the 5K patch on this model"; rc=1; }
     local free; free=$(df -Pk "$HOME" | awk 'NR==2{print int($4/1048576)}')
     ((free >= 10)) && ok "disk: ${free} GB free in \$HOME (kernel source build needs about 8)" || { bad "only ${free} GB free in \$HOME; the 5K build needs about 8"; rc=1; }
     for d in cargo gcc make git python3 curl; do command -v "$d" >/dev/null && ok "$d" || { bad "$d missing (sudo pacman -S --needed base-devel rust git python curl)"; rc=1; }; done
@@ -199,10 +201,8 @@ LOCAL_HOOK=/etc/pacman.d/hooks/95-panelin5k-kernel.hook
 REBUILD_DST=/etc/systemd/system/panelin5k-rebuild@.service
 CHECK_DST="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/panelin5k-check.service"
 HOOK_DST=$LOCAL_HOOK; ((PACKAGED)) && HOOK_DST=/usr/share/libalpm/hooks/95-panelin5k-kernel.hook
-# Kernel series with a 5K patch set for linux-omarchy (hardware/.../5k/patches/stacks).
-# shellcheck source=../../hardware/imac-5k/5k/lib/stacks.sh
-. "${PANELIN5K_HW_DIR:-$LINUX/hardware}/imac-5k/5k/lib/stacks.sh"
-SUPPORTED_SERIES=" $(k5_supported_series omarchy) "
+# Kernel series the 5K module is verified for on this model (lib/models.sh).
+SUPPORTED_SERIES=" $(model_series) "
 newest_kernel() { local d; for d in /usr/lib/modules/*/kernel; do basename "$(dirname "$d")"; done | sort -V | tail -1; }
 state_file_has() { [[ -f $STATE ]] && grep -q "\"$1\"" "$STATE"; }
 marker() { # marker set|clear <name> [content]; plain writes when the state dir is ours, sudo otherwise
@@ -258,7 +258,7 @@ repair() { # re-apply recorded modules for the newest kernel
     notify normal "Panelin5K: 5K is ready" "Kernel $k is prepared. You can reboot into it."
 }
 check() {
-    [[ $(cat /sys/class/dmi/id/product_name 2>/dev/null) == iMac18,3 ]] || exit 0
+    model_supported || exit 0
     omarchy_env
     if hyprctl monitors 2>/dev/null | grep -q 5120x2880; then exit 0; fi
     hyprctl monitors >/dev/null 2>&1 || exit 0     # no compositor yet: say nothing
@@ -300,7 +300,8 @@ verify() {
     say "stage 5: verify"
     note "system modules:"; "$SYS" status 2>&1 | sed 's/^/    /'
     local s; s="$("$SYS" status 2>/dev/null)"
-    for m in 5k igpu audio; do grep -q "^$m  *applied" <<<"$s" && ok "module $m applied" || { bad "module $m not fully applied (see above)"; rc=1; }; done
+    local need=(5k igpu audio); [[ $P5K_MODEL == iMac19,1 ]] && need=(5k audio)
+    for m in "${need[@]}"; do grep -q "^$m  *applied" <<<"$s" && ok "module $m applied" || { bad "module $m not fully applied (see above)"; rc=1; }; done
     grep -q "^boot  *applied" <<<"$s" && ok "module boot applied" || note "module boot: not confirmed (needs sudo to read)"
     hyprctl monitors 2>/dev/null | grep -q 5120x2880 && ok "5120x2880 connector present" || { bad "no 5120x2880 connector (reboot after the 5k module?)"; rc=1; }
     local b; for b in panelin5k-receiver panelin5k-ctl panelin5k-control; do [[ -x $BINDIR/$b ]] && ok "$b installed" || { bad "$b missing in $BINDIR"; rc=1; }; done
