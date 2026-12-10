@@ -21,8 +21,8 @@
 #   --config-home DIR   default $XDG_CONFIG_HOME or ~/.config (point it at a copy to test)
 #   --data-home DIR     default $XDG_DATA_HOME or ~/.local/share
 #   --bindir DIR        where panelin5k-receiver/-ctl/-control are installed (default ~/.local/bin)
-#   --workspace WS      receiver window workspace: special (default, hidden until shown), special:NAME or a number
-#   --key "MODS + KEY"  show/hide key for a special workspace (default "SUPER + ALT + M")
+#   --workspace WS      receiver window workspace: a number (default 9), or special / special:NAME (hidden until shown)
+#   --key "MODS + KEY"  key to go to the workspace, or show/hide a special one (default "SUPER + ALT + M")
 #   --only LIST         comma-separated components (default: all)
 #   --system-sh PATH    panelin5k-system.sh for the menu's "Run verify" (default: next to this script)
 #   --enable            also enable and start the systemd unit (install)
@@ -39,7 +39,7 @@ BEGIN_NOTE="managed by Panelin5K desktop-integration.sh; 'desktop-integration.sh
 CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}
 BINDIR=$HOME/.local/bin
-WORKSPACE=special
+WORKSPACE=9
 KEY="SUPER + ALT + M"
 ONLY="app,systemd,hypr,menu,plugin,waybar"
 ENABLE=0

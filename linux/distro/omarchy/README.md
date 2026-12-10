@@ -29,7 +29,7 @@ Tests for the cmdline helper: `bash lib/test-limine-cmdline.sh`. The boot-affect
 |---|---|
 | app | `~/.local/share/applications/org.panelin5k.Control.desktop`, icon `~/.local/share/icons/hicolor/scalable/apps/panelin5k.svg` |
 | systemd | `~/.config/systemd/user/panelin5k-receiver.service` (`--enable` starts it) |
-| hypr | `~/.config/hypr/panelin5k.lua` (fullscreen from the first frame, workspace `special:panelin5k silent` or `--workspace N`, show/hide key `SUPER + ALT + M`) + a `require_optional` block at the end of `hyprland.lua` |
+| hypr | `~/.config/hypr/panelin5k.lua` (fullscreen from the first frame, workspace `9 silent`, or `--workspace N` / `special` (hidden until shown), key `SUPER + ALT + M`) + a `require_optional` block at the end of `hyprland.lua` |
 | menu | an "Panelin5K" block in `~/.config/omarchy/extensions/omarchy-menu.jsonc` |
 | plugin | the Omarchy shell bar widget `panelin5k.control` in `~/.config/omarchy/plugins/`, then `omarchy plugin enable panelin5k.control --section right` |
 | waybar | a `custom/panelin5k` block + `modules-right` entry in `~/.config/waybar/config(.jsonc)` and a CSS block in `style.css` |

@@ -79,7 +79,8 @@ install -Dm755 -t ~/.local/bin linux/receiver/target/release/panelin5k-receiver 
 linux/distro/omarchy/desktop-integration.sh install --enable
 ```
 The integration script adds what fits this desktop: the user service (enabled and started), the "Panelin5K Control"
-launcher entry, and a Hyprland window rule (fullscreen on its own workspace from the first frame). On a desktop
+launcher entry, and a Hyprland window rule (fullscreen on workspace 9 from the first frame; `SUPER + ALT + M` goes there,
+`panelin5k-ctl workspace N` or `special` changes it). On a desktop
 without the Omarchy shell it writes a plain Hyprland snippet. `--dry-run` shows the changes first. Undo:
 `linux/distro/omarchy/desktop-integration.sh uninstall` and delete the three binaries.
 

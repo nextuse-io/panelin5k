@@ -87,7 +87,7 @@ The receiver always has a GUI control panel; all of them use one local socket, `
 | `peers`, `forget ID\|all` | paired senders (names and last seen from `peer-info.json`); forgetting the connected one disconnects it |
 | `quit`, `ping`, `help` | |
 
-A hidden special workspace is shown by the receiver itself when a pairing code or a new session needs to be seen (`hypr::reveal`).
+The installers put the window on workspace 9 by default. A hidden special workspace is shown by the receiver itself when a pairing code or a new session needs to be seen (`hypr::reveal`).
 
 Frontends (all optional except the GTK app, which works on any desktop):
 - `panelin5k-ctl` (this crate): every command, `--json`, `is running|receiving|overlay|connected|pairing` (exit status for menu conditions), `waybar [--follow]` (Waybar / Omarchy-shell module JSON: `text`, `tooltip` with sender/Hz/latency/levels, `class` = state). Brightness/volume work without a running receiver too.

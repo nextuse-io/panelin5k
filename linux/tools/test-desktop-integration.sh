@@ -27,6 +27,8 @@ grep -q 'hl.window_rule({ match = { class = "^(panelin5k)$" }, fullscreen = true
 grep -q '^hl.bind("SUPER + ALT + M", hl.dsp.focus({ workspace = "9" }))' "$T/c/hypr/panelin5k.lua" && ok "plain: hl.bind" || ko "plain bind"
 grep -q "pcall(dofile, \"$T/c/hypr/panelin5k.lua\")" "$T/c/hypr/hyprland.lua" && ok "plain: loaded by absolute path" || ko "plain loader"
 ! grep -q '@[A-Z_]*@\|o\.window\|o\.bind' "$T/c/hypr/panelin5k.lua" && ok "plain: no placeholders, no Omarchy helpers" || ko "plain leftovers"
+mk "$T/d"; OMARCHY_PATH="$T/omarchy" "$NEW" install --only hypr --config-home "$T/d" --data-home "$T/d/data" --bindir /x/bin --no-reload >/dev/null
+grep -q 'workspace = "9 silent"' "$T/d/hypr/panelin5k.lua" && ok "default: workspace 9" || ko "default workspace"
 OMARCHY_PATH="$T/nonexistent" "$NEW" uninstall --only hypr --config-home "$T/c" --data-home "$T/c/data" --no-reload >/dev/null
 [[ ! -e $T/c/hypr/panelin5k.lua ]] && ! grep -q panelin5k "$T/c/hypr/hyprland.lua" && ok "uninstall removes file and block" || ko "uninstall"
 ((fail)) && { echo "SOME FAILED"; exit 1; }; echo "ALL OK"
