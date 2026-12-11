@@ -4,7 +4,7 @@
 
 The iMac stays a real computer: it can run Linux (at the moment Arch based e.g. Omarchy or CachyOS) or an older macOS and *still* act as your monitor. A small **sender** runs on the machine you work on, a **receiver** runs on the iMac, and they speak an open, documented protocol ([PROTOCOL.md](PROTOCOL.md)).
 
-**Which iMacs.** Tested on the 2017 iMac (iMac18,3) with Omarchy and on the 2019 iMac (iMac19,1) with CachyOS and Omarchy; the macOS receiver is tested on both. Everything needed for other combinations of iMac and Linux distribution is in this repository (the 5K kernel patches, the per-model parts and the porting guides), so when you build from source, for example with a coding agent, you should be able to adapt it to your machine. The 2020 iMac (iMac20,1, iMac20,2) has Apple's T2 chip, which makes installing Linux more work (see [t2linux.org](https://t2linux.org)); once Linux runs, Panelin5K should be possible there too. Older 5K iMacs (2014, 2015) are untested but may also work after adapting the code. Details: [docs/other-hardware.md](docs/other-hardware.md).
+**Which iMacs.** Tested on the 2017 iMac (iMac18,3) with Omarchy and CachyOS and on the 2019 iMac (iMac19,1) with CachyOS and Omarchy; the macOS receiver is tested on both. Everything needed for other combinations of iMac and Linux distribution is in this repository (the 5K kernel patches, the per-model parts and the porting guides), so when you build from source, for example with a coding agent, you should be able to adapt it to your machine. The 2020 iMac (iMac20,1, iMac20,2) has Apple's T2 chip, which makes installing Linux more work (see [t2linux.org](https://t2linux.org)); once Linux runs, Panelin5K should be possible there too. Older 5K iMacs (2014, 2015) are untested but may also work after adapting the code. Details: [docs/other-hardware.md](docs/other-hardware.md).
 
 > Landing page: [docs/index.html](docs/index.html) (GitHub Pages: *Settings → Pages → branch `main`, folder `/docs`*).
 
@@ -15,6 +15,7 @@ The iMac stays a real computer: it can run Linux (at the moment Arch based e.g. 
 | Sender | macOS 14+ (menu-bar app) | working; tested on a MacBook Pro (M4 Pro) and a Mac mini (M6) | [docs/install/sender-macos.md](docs/install/sender-macos.md) |
 | Sender | Linux, Omarchy or CachyOS (Hyprland; bar widget, CLI) | working; tested on a Dell Prestige laptop (Omarchy) | [docs/install/sender-linux.md](docs/install/sender-linux.md) |
 | Receiver | Linux on iMac18,3 (Omarchy, 5K kernel patches) | working; tested on a 2017 iMac | [docs/install/receiver-omarchy.md](docs/install/receiver-omarchy.md) |
+| Receiver | Linux on iMac18,3 (CachyOS, 5K patches for kernel 7.3) | working; tested on a 2017 iMac | [docs/install/receiver-cachyos.md](docs/install/receiver-cachyos.md) (step by step; no one-command install yet) |
 | Receiver | Linux on iMac19,1 (CachyOS, 5K patches for kernel 7.3) | working; tested on a 2019 iMac | [docs/install/receiver-cachyos.md](docs/install/receiver-cachyos.md) (step by step; no one-command install yet) |
 | Receiver | Linux on iMac19,1 (Omarchy, 5K patches for kernel 7.3) | working; tested on a 2019 iMac (installer's steps run by hand) | [docs/install/receiver-omarchy.md](docs/install/receiver-omarchy.md) |
 | Receiver | macOS 13 Ventura or later (Intel/Apple silicon) | working; tested on a 2017 iMac (iMac18,3) and a 2019 iMac (iMac19,1) | [docs/macos-receiver.md](docs/macos-receiver.md) |
@@ -52,7 +53,7 @@ Find your machine with `cat /sys/class/dmi/id/product_name` (the iMac model) and
 | Receiver | Any 27" 5K iMac on macOS 13 or newer | The app, role "Receiver": [docs/macos-receiver.md](docs/macos-receiver.md) | yes: iMac18,3, iMac19,1 |
 | Receiver | iMac18,3 (2017) on Omarchy | `./install.sh`, one command: [docs/install/receiver-omarchy.md](docs/install/receiver-omarchy.md) | yes |
 | Receiver | iMac19,1 (2019) on CachyOS | Step by step: [docs/install/receiver-cachyos.md](docs/install/receiver-cachyos.md) | yes |
-| Receiver | iMac18,3 on CachyOS | The same step-by-step guide | untested |
+| Receiver | iMac18,3 (2017) on CachyOS | The same step-by-step guide | yes: 5K, speakers, Linux and Mac sender (kernel 7.3.8) |
 | Receiver | iMac19,1 on Omarchy (kernel 7.3) | `./install.sh`: [docs/install/receiver-omarchy.md](docs/install/receiver-omarchy.md) | the same steps by hand; the one command not yet |
 | Receiver | Another model on Omarchy | Not supported yet: `./install.sh` stops. What differs per model: [docs/other-hardware.md](docs/other-hardware.md) | – |
 | Receiver | Other iMac models (2014, 2015, 2020, iMac Pro) | Adapt from source: [docs/other-hardware.md](docs/other-hardware.md). The 2020 iMac has a T2 chip, so installing Linux takes more effort | untested |

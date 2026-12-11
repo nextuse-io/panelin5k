@@ -8,6 +8,7 @@ The 5K patches change `amdgpu`, so they are tied to kernel series. `patches/stac
 | 7.2.x | verified on the iMac (7.2.15-1-omarchy); `tools/check-kernel-support.sh 7.2.15`: all six patches apply (the VCE3 ring fix is already in) | 2026-11-23 |
 | 7.3.x | **CachyOS** (`7.3-cachyos/`): builds on CachyOS 7.3.7-2 (clang + ThinLTO), all five patches apply with fuzz 0, headers and vermagic match the installed kernel; **works on the panel** of an iMac19,1: stitched 5120×2880@60, slave hidden, warm reboot ok. | 2026-12-03 |
 | 7.3.x | **Omarchy** (`7.3-omarchy/`), **iMac19,1 only**: builds on `linux-omarchy` 7.3.6-15 (gcc), all five patches apply with fuzz 0, headers and vermagic match; **works on the panel**: stitched 5120×2880@60, session with a sender. Patches also apply to 7.3.6-17 (not built). Needs Omarchy's own patches underneath (plain kernel.org 7.3.6 fails). Not tested on an iMac18,3, so its installer stays on 7.1 and 7.2 | 2026-12-10 |
+| 7.3.x | **CachyOS** (`7.3-cachyos/`), iMac18,3: builds on `linux-cachyos` 7.3.8-1 (clang), all five patches apply with fuzz 0 (line offsets only), headers match; **works on the panel**: stitched 5120×2880 at 59.98 Hz, session with a Linux sender | 2026-12-11 |
 
 **After a kernel update** (rebuild, or port to a new series): see [`KERNEL-UPDATE.md`](KERNEL-UPDATE.md).
 

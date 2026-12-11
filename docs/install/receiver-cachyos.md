@@ -10,6 +10,10 @@ Tested on an iMac19,1 with `linux-cachyos` 7.3 (clang + ThinLTO), Limine and Hyp
 5120×2880 output), speakers, receiver, Hyprland window rule. Not tested yet: headset and microphone, a full session
 with a Mac on this machine, a real kernel update through the hook.
 
+Tested on an iMac18,3 with `linux-cachyos` 7.3.8-1: 5K, speakers, receiver, Hyprland window rule, sessions with a
+Linux sender (picture, sound, Drop folder) and with a Mac sender (picture, sound). Not tested yet: headset and
+microphone, a real kernel update through the hook, running `linux-cachyos-lts` with the speaker driver.
+
 ## Before you start
 - Stock **CachyOS** with **Limine** (the 5K step refuses without `/etc/default/limine`) and a `linux-cachyos*` kernel of
   a supported series (`../KERNEL-SUPPORT.md`; check yours with `linux/tools/check-kernel-support.sh --flavour cachyos
@@ -48,17 +52,22 @@ patch set gets a desktop notification instead: keep booting the previous kernel 
 ## 3. Audio: the CS8409 speaker driver
 The kernel's own CS8409 driver finds the codec but plays nothing on the iMac speakers. The working driver is built
 with DKMS from upstream at a pinned commit, plus two patches from this repo (the second one only for kernels 7.3 and
-newer):
+newer; an iMac18,3 with `linux-cachyos-lts` installed needs a third, see below):
 ```sh
 git clone https://github.com/jackdanyell/imac18-3-cs8409-linux-audio ~/.cache/panelin5k/imac18-3-cs8409-linux-audio
 cd ~/.cache/panelin5k/imac18-3-cs8409-linux-audio
 git checkout be90113
 patch -p1 < ~/panelin5k/linux/hardware/imac-5k/audio/cs8409-headset-capture.patch
 patch -p1 < ~/panelin5k/linux/hardware/imac-5k/audio/cs8409-jacktbl-7.3.patch   # kernel 7.3 and newer
+patch -p1 < ~/panelin5k/linux/hardware/imac-5k/audio/cs8409-jacktbl-detect.patch  # iMac18,3 with linux-cachyos-lts
 sudo ./install-imac18-3.sh
 install -Dm644 ~/panelin5k/linux/hardware/imac-5k/audio/51-imac-audio-names.conf \
   ~/.config/wireplumber/wireplumber.conf.d/51-imac-audio-names.conf
 ```
+DKMS builds one source for every installed kernel, and `linux-cachyos-lts` 6.18.67 already has the newer jack table
+that `cs8409-jacktbl-7.3.patch` selects only from 7.3, so on the LTS kernel the build stops with
+`'codec->jacktbl' is a pointer`. `cs8409-jacktbl-detect.patch` picks the code by what the headers contain instead.
+
 (Adjust `~/panelin5k` to where you cloned the repo.) DKMS rebuilds it after kernel updates by itself. Reboot
 afterwards. Remove any other DKMS package that builds `snd-hda-codec-cs8409` first; two of them fight on every
 update. Undo: `sudo dkms remove snd_hda_macbookpro/0.2 --all` and delete the WirePlumber file.

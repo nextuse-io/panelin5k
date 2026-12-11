@@ -1,6 +1,6 @@
 # linux/distro/cachyos: CachyOS integration (Phase K)
 
-Tested on: iMac19,1, stock CachyOS, `linux-cachyos` 7.3 (clang + ThinLTO), Limine, Hyprland.
+Tested on: iMac19,1 and iMac18,3, stock CachyOS, `linux-cachyos` 7.3 (clang + ThinLTO), Limine, Hyprland.
 
 | File | What it is |
 |---|---|

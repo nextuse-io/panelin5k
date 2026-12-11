@@ -1,0 +1,58 @@
+SPDX-License-Identifier: GPL-2.0-only
+iMac 18,3 CS8409: choose the jack-table code by what the kernel headers contain, not by version.
+
+Applies to the snd_hda_macbookpro DKMS driver (jackdanyell/imac18-3-cs8409-linux-audio
+at be90113) AFTER cs8409-headset-capture.patch and cs8409-jacktbl-7.3.patch.
+
+linux-cachyos-lts 6.18.67 already has the linked-list jack table that cs8409-jacktbl-7.3.patch
+selects only for 7.3 and later, so the driver failed to build there. The Makefile now defines
+CS8409_JACKTBL_LIST when include/sound/hda_codec.h has jacktbl_last.
+
+diff --git a/makefiles/Makefile_cirrus b/makefiles/Makefile_cirrus
+index 4bd5256..4d2f9f8 100644
+--- a/makefiles/Makefile_cirrus
++++ b/makefiles/Makefile_cirrus
+@@ -4,6 +4,7 @@ subdir-ccflags-y += -I$(src)/../../common
+ #snd-hda-codec-cs420x-y :=	cs420x.o
+ #snd-hda-codec-cs421x-y :=	cs421x.o
+ snd-hda-codec-cs8409-y :=	cs8409.o cs8409-tables.o
++ccflags-y += $(shell grep -qs jacktbl_last $(srctree)/include/sound/hda_codec.h && echo -DCS8409_JACKTBL_LIST)
+ 
+ #obj-$(CONFIG_SND_HDA_CODEC_CS420X) += snd-hda-codec-cs420x.o
+ #obj-$(CONFIG_SND_HDA_CODEC_CS421X) += snd-hda-codec-cs421x.o
+diff --git a/patch_cirrus/cirrus_apple.h b/patch_cirrus/cirrus_apple.h
+index d690cd0..40b1fd6 100644
+--- a/patch_cirrus/cirrus_apple.h
++++ b/patch_cirrus/cirrus_apple.h
+@@ -912,8 +912,9 @@ static int cs_8409_capture_pcm_prepare(struct hda_pcm_stream *hinfo,
+ }
+ 
+ 
+-/* codec->jacktbl: snd_array up to 7.2, singly linked list from 7.3 */
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
++/* codec->jacktbl: snd_array or singly linked list. Stable kernels (6.18.67) carry the list too, so the
++ * Makefile looks at the headers instead of the version. */
++#ifdef CS8409_JACKTBL_LIST
+ #define CS8409_JACKTBL_USED(codec) ((codec)->jacktbl_used)
+ #define CS8409_FOR_EACH_JACK(codec, jack, i) \
+         for ((jack) = (codec)->jacktbl, (i) = 0; (jack); (jack) = (jack)->next, (i)++)
+@@ -927,8 +928,8 @@ static int cs_8409_capture_pcm_prepare(struct hda_pcm_stream *hinfo,
+ static struct hda_jack_tbl *
+ cs8409_any_jack_tbl_get_from_nid(struct hda_codec *codec, hda_nid_t nid)
+ {
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+-        /* 7.3: codec->jacktbl is a singly linked list, not a snd_array */
++#ifdef CS8409_JACKTBL_LIST
++        /* codec->jacktbl is a singly linked list, not a snd_array */
+         struct hda_jack_tbl *jack;
+ 
+         if (!nid)
+@@ -965,7 +966,7 @@ cs_8409_hda_jack_tbl_new(struct hda_codec *codec, hda_nid_t nid, int dev_id)
+ 
+         if (jack)
+                 return jack;
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
++#ifdef CS8409_JACKTBL_LIST
+         jack = kzalloc(sizeof(*jack), GFP_KERNEL);
+         if (!jack)
+                 return NULL;
