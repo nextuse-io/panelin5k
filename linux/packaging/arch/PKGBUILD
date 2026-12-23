@@ -5,7 +5,7 @@
 #   makepkg -si                                   from this directory (clones the repo)
 #   PANELIN5K_REPO=file:///path/to/checkout makepkg   to build a local checkout (committed state only)
 pkgname=panelin5k-receiver
-pkgver=0.1.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Use an iMac18,3 or iMac19,1 as a 5K60 external display over Thunderbolt (receiver, control app, installer)'
 arch=(x86_64)
@@ -22,8 +22,8 @@ optdepends=('ufw: firewall rules on thunderbolt* (panelin5k-setup install firewa
             'curl: fetching kernel sources'
             'linux-omarchy-headers: building the 5K amdgpu module and the audio driver'
             'dkms: audio driver')
-_tag=""       # release tag and its commit, updated by the maintainers for every release (empty: newest main)
-_commit=""
+_tag="v0.3.0"       # release tag and its commit, updated by the maintainers for every release (empty: newest main)
+_commit="fc041477c85f635b8b7c07506617441e245f41e9"
 if [[ -n ${PANELIN5K_REPO:-} || -z $_commit ]]; then
     source=("panelin5k::git+${PANELIN5K_REPO:-https://github.com/nextuse-io/panelin5k}")
 else
