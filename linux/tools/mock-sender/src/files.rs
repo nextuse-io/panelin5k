@@ -30,9 +30,10 @@ impl Side {
                 Event::Received { path } => println!("files: received {}", path.display()),
                 Event::Sent { path } => println!("files: sent {}", path.display()),
                 Event::Failed { path, msg } => eprintln!("files: could not send {}: {msg}", path.display()),
+                Event::Progress { .. } => {}
             }))
         };
-        Ok(Self(EngineSide::start(SideOpts { root: o.root, iface: o.iface, local_port: o.local_port, peer: o.peer, session_id: o.session_id, key: o.key, peer_name: o.peer_name }, events)?))
+        Ok(Self(EngineSide::start(SideOpts { root: o.root, iface: o.iface, local_port: o.local_port, peer: o.peer, session_id: o.session_id, key: o.key, peer_name: o.peer_name, memory: None }, events)?))
     }
 
     /// Stop the watcher and the inbound listener (the session is over).

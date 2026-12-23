@@ -6,7 +6,7 @@
    - **Tile-aware compositors** (GNOME/Mutter, KDE/KWin) need only `imac5k-lean-core-7.2.x.patch`. **Hyprland and Sway** also need the **stitch** layer (`amdgpu.tiled_stitch=1`).
    - Check a kernel with `linux/tools/check-kernel-support.sh <version>`.
 2. **Kernel command line:** `amdgpu.tiled_stitch=1` (stitch) and, for the iGPU module, `snd_hda_core.gpu_bind=0 i915.disable_display=1 i915.vbt_firmware=imac18-3/headless-vbt.bin module_blacklist=i2c_i801` plus the `set_os` hook that makes the firmware show the Intel GPU. Where this goes depends on the bootloader (Limine/UKI is implemented; systemd-boot and GRUB are not).
-3. **Thunderbolt networking:** `thunderbolt_net` loaded, interface named `thunderbolt0`. Host-to-host links need no `boltctl` authorisation.
+3. **Thunderbolt networking:** `thunderbolt_net` loaded, interface named `thunderbolt0`. Host-to-host links need no `boltctl` authorisation. Set its MTU to 60000 with a udev rule (the interface is recreated on every reconnect; see `docs/install/receiver-cachyos.md` §4).
 4. **Firewall:** allow TCP 47800–47803 and UDP 5353 **only on the Thunderbolt interface** (a Linux **sender** needs TCP 47803 in, so the iMac can copy files back to it) (ufw example in `panelin5k-setup`; the same rules work in firewalld or nftables).
 5. **Receiver build:** Rust toolchain, libwayland, EGL/GLES (Mesa), GTK4 for the control app, libudev/libdrm/gbm. The compositor needs xdg-shell fullscreen and `wp_presentation`. Build: `cargo build --release --locked` in `linux/receiver` and `linux/control`; `linux/receiver/dist/` has the `.desktop` file, icon and user unit (replace `@BINDIR@`).
 6. **Audio:** the CS8409 DKMS driver (GPL-2.0; `panelin5k-system.sh apply audio` fetches it at a pinned commit).

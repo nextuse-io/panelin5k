@@ -1,0 +1,39 @@
+[package]
+name = "panelin5k-app"
+version = "0.1.0"
+edition = "2021"
+description = "Panelin5K for Windows: tray icon, flyout and the session engine of the sender (library with a small builder API, and the open-source Panelin5K.exe)"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+name = "panelin5k_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "Panelin5K"
+path = "src/main.rs"
+
+[dependencies]
+panelin5k-windows = { path = "../core" }
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+tray-icon = "0.21"
+tao = "0.34"
+wry = "0.54"
+windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common", "UI_Notifications", "Data_Xml_Dom", "Foundation"] }
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Networking_WinHttp",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_Pipes",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Controls",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }

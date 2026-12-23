@@ -1,0 +1,76 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- The session card, as the macOS panel's SessionCard: connecting, pairing, failed, streaming, files only. -->
+<style>
+  #sec-session .pcard { background: var(--card); border: 1px solid var(--stroke); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+  #sec-session .link-row { display: flex; align-items: center; gap: 10px; color: var(--fg); }
+  #sec-session .link-row .bar { flex: 1; height: 3px; border-radius: 2px; background: var(--ok); }
+  #sec-session .link-row.files .bar { background: var(--info); }
+  #sec-session .badges { display: flex; gap: 8px; }
+  #sec-session .badge2 { flex: 1; min-width: 0; text-align: center; padding: 6px 2px; border-radius: 6px; background: var(--card); border: 1px solid var(--stroke); display: flex; flex-direction: column; gap: 1px; }
+  #sec-session .badge2 b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #sec-session .badge2 span { font-size: 10px; color: var(--fg2); }
+  #sec-session .setup { display: grid; grid-template-columns: 64px 1fr; gap: 6px 8px; align-items: center; }
+  #sec-session select { font: inherit; font-size: 12px; color: var(--fg); background: var(--card); border: 1px solid var(--stroke); border-radius: 4px; padding: 2px 6px; min-height: 24px; max-width: 100%; }
+  #sec-session select:disabled { opacity: .7; }
+  #sec-session .ctl { display: flex; align-items: center; gap: 6px; }
+  #sec-session .ctl .icon { flex: none; color: var(--fg2); }
+  #sec-session .ctl button.ico { background: none; border: none; padding: 0; min-height: 0; width: 18px; color: var(--fg2); display: flex; }
+  #sec-session input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); height: 18px; margin: 0; }
+  #sec-session button.destructive { width: 100%; color: var(--bad); }
+  #sec-session .prog { display: flex; flex-direction: column; gap: 3px; }
+  #sec-session .prog .bar { height: 4px; border-radius: 2px; background: rgba(128,128,128,.25); overflow: hidden; }
+  #sec-session .prog .bar i { display: block; height: 100%; background: var(--accent); }
+  #sec-session .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--stroke); border-top-color: var(--accent); animation: spin .9s linear infinite; flex: none; }
+  #sec-session .code-field { font-family: Consolas, "Cascadia Mono", monospace; font-size: 28px; font-weight: 600; text-align: center; width: 100%; letter-spacing: .3em; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+<section id="sec-session">
+  <div id="ss-connecting" class="col" hidden>
+    <div class="row"><span class="spin"></span><span id="ss-connecting-text"></span></div>
+    <div><button id="ss-cancel">Cancel</button></div>
+  </div>
+
+  <div id="ss-pair" class="col" hidden>
+    <div class="name" id="ss-pair-title"></div>
+    <div class="small muted">Type the 6-digit code shown on the iMac.</div>
+    <input id="ss-code" type="text" class="code-field" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="000000">
+    <div class="small err wrap" id="ss-pair-msg"></div>
+    <div class="row between"><button id="ss-pair-cancel">Cancel</button><button id="ss-pair-go" class="primary" disabled>Pair</button></div>
+  </div>
+
+  <div id="ss-failed" class="col" hidden>
+    <div id="ss-failed-text" class="small err wrap"></div>
+    <div><button id="ss-dismiss" class="small">Dismiss</button></div>
+  </div>
+
+  <div id="ss-stream" class="pcard" hidden>
+    <div class="link-row" id="ss-icons"></div>
+    <div>
+      <div class="name" id="ss-name"></div>
+      <div class="small muted" id="ss-mode"></div>
+    </div>
+    <div class="badges" id="ss-badges"></div>
+    <div id="ss-debug" class="small muted wrap" hidden></div>
+    <div class="setup">
+      <span>Resolution</span><select id="ss-res" disabled title="What the desktop looks like on the iMac: the display scale"></select>
+      <span>Position</span><select id="ss-pos" disabled title="Where the iMac’s screen sits next to this PC’s main screen"></select>
+      <span></span><div><button id="ss-dispset" class="small">Display settings…</button></div>
+    </div>
+    <div class="ctl" id="ss-bri-row" hidden><span id="ss-bri-icon"></span><input id="ss-bri" type="range" min="0" max="100" step="1" aria-label="Brightness of the iMac"></div>
+    <div class="ctl" id="ss-vol-row" hidden><button class="ico" id="ss-mute" title="Mute"></button><input id="ss-vol" type="range" min="0" max="100" step="1" aria-label="Volume"></div>
+    <div id="ss-input" class="col" hidden></div>
+    <div class="prog-list col" id="ss-prog"></div>
+    <button class="destructive" id="ss-disc">Disconnect</button>
+  </div>
+
+  <div id="ss-files" class="pcard" hidden>
+    <div class="link-row files" id="ss-f-icons"></div>
+    <div>
+      <div class="name" id="ss-f-name"></div>
+      <div class="small muted">Files only · the iMac keeps its own screen</div>
+    </div>
+    <div class="prog-list col" id="ss-f-prog"></div>
+    <div><button id="ss-f-show" class="small">Show drop folder</button></div>
+    <button class="destructive" id="ss-f-disc">Disconnect</button>
+  </div>
+</section>

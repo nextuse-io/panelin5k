@@ -23,7 +23,8 @@ if [[ -n ${OLD_SCRIPT:-} ]]; then
 fi
 
 mk "$T/c"; run "$NEW" "$T/c" "$T/nonexistent"
-grep -q 'hl.window_rule({ match = { class = "^(panelin5k)$" }, fullscreen = true, workspace = "9 silent" })' "$T/c/hypr/panelin5k.lua" && ok "plain: hl.window_rule" || ko "plain window rule"
+grep -q 'hl.window_rule({ match = { class = "^(panelin5k)$" }, fullscreen = true, workspace = "9 silent", immediate = true })' "$T/c/hypr/panelin5k.lua" && ok "plain: hl.window_rule" || ko "plain window rule"
+grep -q '^hl.config({ general = { allow_tearing = true } })' "$T/c/hypr/panelin5k.lua" && grep -q '^hl.config({ general = { allow_tearing = true } })' "$T/o_new/hypr/panelin5k.lua" && grep -q 'immediate = true })$' "$T/o_new/hypr/panelin5k.lua" && ok "both: immediate present (allow_tearing + immediate)" || ko "immediate present"
 grep -q '^hl.bind("SUPER + ALT + M", hl.dsp.focus({ workspace = "9" }))' "$T/c/hypr/panelin5k.lua" && ok "plain: hl.bind" || ko "plain bind"
 grep -q "pcall(dofile, \"$T/c/hypr/panelin5k.lua\")" "$T/c/hypr/hyprland.lua" && ok "plain: loaded by absolute path" || ko "plain loader"
 ! grep -q '@[A-Z_]*@\|o\.window\|o\.bind' "$T/c/hypr/panelin5k.lua" && ok "plain: no placeholders, no Omarchy helpers" || ko "plain leftovers"

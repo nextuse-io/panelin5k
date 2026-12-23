@@ -8,13 +8,13 @@ The receiver needs these system modules (applied by `../install.sh`, i.e. `distr
 - `5k`: the patched `amdgpu` with the stitched single 5120×2880 connector (`amdgpu.tiled_stitch=1`).
 - `igpu`: the Intel HD 630 visible as a render node, and full-range brightness on `acpi_video0`.
 - `audio`: the CS8409 speaker driver (DKMS).
-- `thunderbolt`: Thunderbolt networking up after boot.
+- `thunderbolt`: Thunderbolt networking up after boot, MTU 60000 on every `thunderbolt*` interface (udev rule).
 
 Check with `panelin5k-setup status` (or `distro/omarchy/panelin5k-system.sh status`). They derive from the MIT-licensed omarchy-imac18-3 project (`../THIRD_PARTY_NOTICES.md`).
 
 ## Stack
 - **Rust** for the daemon and protocol crate: tokio, `mdns-sd`, rtnetlink link watch, `x25519-dalek`, `hkdf`, `hmac`, `sha2`, serde.
-- **Renderer**: Rust with `wayland-client` + EGL/GLES, or a small C module using `protocol/c/panelin5k_proto.h`. Fullscreen on the 5K output; `wp_presentation` for vblank timestamps; aim for Hyprland direct scanout.
+- **Renderer**: Rust with `wayland-client` + EGL/GLES, or a small C module using `protocol/c/panelin5k_proto.h`. Fullscreen on the 5K output; `wp_presentation` for vblank timestamps; immediate (tearing) present through the Hyprland window rule (`linux/receiver/README.md`); direct scanout does not engage on the stitched 5K output.
 - **HEVC decode (not built; the protocol reserves it)**: would use VAAPI on the Intel render node (`/dev/dri/by-path/pci-0000:00:02.0-render`) while the display stays on the Radeon; see `hardware/imac18-3/igpu/` for the iGPU setup.
 
 ## Hard rules

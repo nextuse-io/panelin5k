@@ -3,7 +3,7 @@
 Turns an iMac18,3 (27" 5K, 2017) or iMac19,1 (2019) running Omarchy into a 5K60 display for a Mac over a Thunderbolt 3 cable.
 
 ## Before you start
-- iMac18,3 or iMac19,1 with a current **Omarchy** install (Limine boot, UKI). Kernel series (see `docs/KERNEL-SUPPORT.md`): iMac18,3 **7.1 or 7.2**, iMac19,1 **7.3**.
+- iMac18,3 or iMac19,1 with a current **Omarchy** install (Limine boot, UKI). Kernel series (see `docs/KERNEL-SUPPORT.md`): iMac18,3 **7.1, 7.2 or 7.3**, iMac19,1 **7.3**.
 - **iMac19,1:** the default modules are `5k,audio,thunderbolt`. `igpu` is built for the iMac18,3 only, and `boot` has not been run on a 19,1. The steps were tested by hand on a 19,1; the one command has not been run on one end to end.
 - About 10 GB free in `$HOME` (the 5K build downloads the kernel source), network access, `sudo`.
 - **Make a Limine snapshot first** (or boot-entry test copy). The boot-related modules change `/boot` and the kernel command line; a snapshot is your way back.
@@ -14,7 +14,7 @@ Turns an iMac18,3 (27" 5K, 2017) or iMac19,1 (2019) running Omarchy into a 5K60 
 git clone https://github.com/nextuse-io/panelin5k.git && cd panelin5k
 ./install.sh                 # same as: ./install.sh install
 ```
-`install.sh` runs `panelin5k-setup`. It first runs the **preflight** and stops if anything is red; nothing is changed before that passes. Useful options: `--dry-run` (print everything, change nothing), `--yes` (no questions), `--modules boot,5k,...` (pick system modules).
+`install.sh` runs `panelin5k-setup`. It first runs the **preflight** for the stages you asked for and stops if anything is red; nothing is changed before that passes. An unsupported kernel series or a full disk only blocks the `system` stage (with the `5k` module). Useful options: `--dry-run` (print everything, change nothing), `--yes` (no questions), `--modules boot,5k,...` (pick system modules).
 
 You can also run one stage at a time: `./install.sh install system`, `install receiver`, `install integration`, `install firewall`, `install hooks`.
 
@@ -28,14 +28,20 @@ This only downloads `install.sh`, which clones the repo to `~/.local/share/panel
 ## What each stage does
 | Stage | What | Reboot after |
 |---|---|---|
-| preflight | iMac18,3, Arch/Omarchy, Limine, kernel series, disk space, build tools, network | – |
-| system | modules, in order: **boot** (clean up Limine/ESP, keep it clean), **5k** (patched `amdgpu`, one 5120×2880 output; builds against your exact kernel, 20 to 40 min the first time), **igpu** ("macOS mode": Intel HD 630 visible, full-range brightness), **audio** (CS8409 speaker/mic driver via DKMS), **thunderbolt** (`thunderbolt_net` at boot) | **yes, once** |
+| preflight | iMac18,3 or iMac19,1, Arch/Omarchy, build tools, network; for `system` also Limine, and for the `5k` module the kernel series and disk space. The receiver needs a `cargo` that runs: the system's, or a Rust already installed with `mise` | – |
+| system | modules, in order: **boot** (clean up Limine/ESP, keep it clean), **5k** (patched `amdgpu`, one 5120×2880 output; builds against your exact kernel, 20 to 40 min the first time), **igpu** ("macOS mode": Intel HD 630 visible, full-range brightness), **audio** (CS8409 speaker/mic driver via DKMS), **thunderbolt** (`thunderbolt_net` at boot, and a udev rule that sets MTU 60000 on every `thunderbolt*` interface) | **yes, once** |
 | receiver | builds `panelin5k-receiver`, `panelin5k-ctl` and the control app from source (locked dependencies), installs to `~/.local/bin` | – |
-| integration | systemd user service (autostart), Omarchy menu entry, bar plugin, window rule (workspace 9, silent), control app launcher | – |
+| integration | systemd user service (autostart), Omarchy menu entry, bar plugin, window rule (workspace 9, silent, immediate present: see `linux/receiver/README.md`), control app launcher | – |
 | firewall | if `ufw` is active: TCP 47800–47803 (47803 is the file-exchange port) and UDP 5353, **only on `thunderbolt0`/`thunderbolt1`** | – |
 | hooks | pacman hook for kernel updates, background rebuild unit, login check (see `docs/updates.md`) | – |
 
-Every system module shows what it will change and asks first (unless `--yes`). The state is recorded in `/var/lib/panelin5k/state.json`.
+Every system module shows what it will change and asks first (unless `--yes`). Before the first system change the installer takes a snapper snapshot of `/`, where a `root` config exists (`--no-snapshot` skips it; a failed snapshot stops the run). The state is recorded in `/var/lib/panelin5k/state.json`.
+
+## Update an existing install
+```
+git pull && ./install.sh update          # add --dry-run to see it first
+```
+Rebuilds the receiver (and the tray icon, if installed), rewrites the service, menu, plugin and window rule, checks the firewall rules, applies the `thunderbolt` module if something of it is missing, and refreshes the update hooks if you have them. Kernel modules and the boot setup are not touched, so it also works on a kernel series the 5K patch is not verified for. Replaced binaries and the old window rule are kept in `~/.local/share/panelin5k/backup/` (one generation; `remove` deletes them). Hyprland is reloaded when the window rule changed, and a running receiver is restarted (after asking) when its binaries or service changed.
 
 ## After the reboot
 ```
@@ -45,6 +51,7 @@ Then plug in the cable, open Panelin5K on the Mac, pick the iMac and compare the
 
 ## Status, repair, remove
 - `panelin5k-setup status`: what was applied, plus the live state of every module.
+- `panelin5k-setup update`: see above.
 - `panelin5k-setup repair`: re-applies the recorded modules for the newest installed kernel (idempotent).
 - `panelin5k-setup remove receiver|integration|firewall|hooks|boot|5k|igpu|audio|thunderbolt|all`: undoes a stage or module. Removing `5k` or `igpu` rebuilds the boot image; reboot afterwards.
 

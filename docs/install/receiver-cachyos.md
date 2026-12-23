@@ -76,8 +76,13 @@ update. Undo: `sudo dkms remove snd_hda_macbookpro/0.2 --all` and delete the Wir
 ```sh
 echo thunderbolt_net | sudo tee /etc/modules-load.d/panelin5k-thunderbolt.conf
 sudo modprobe thunderbolt_net
+echo 'ACTION=="add", SUBSYSTEM=="net", KERNEL=="thunderbolt*", RUN+="/usr/bin/ip link set dev %k mtu 60000"' \
+  | sudo tee /etc/udev/rules.d/70-panelin5k-thunderbolt-mtu.rules
+sudo ip link set dev thunderbolt0 mtu 60000   # now, if the cable is already in
 ```
-Mac-to-iMac links are host-to-host: `boltctl` needs no authorisation for them. Undo: delete the file.
+Mac-to-iMac links are host-to-host: `boltctl` needs no authorisation for them. The MTU rule matters for full-screen
+motion: at the default 1500 a 60 fps full 5K stream stalls. The interface is created again on every reconnect, so
+the rule is what keeps the MTU. Undo: delete both files.
 
 ## 5. The receiver
 ```sh
@@ -88,7 +93,7 @@ install -Dm755 -t ~/.local/bin linux/receiver/target/release/panelin5k-receiver 
 linux/distro/omarchy/desktop-integration.sh install --enable
 ```
 The integration script adds what fits this desktop: the user service (enabled and started), the "Panelin5K Control"
-launcher entry, and a Hyprland window rule (fullscreen on workspace 9 from the first frame; `SUPER + ALT + M` goes there,
+launcher entry, and a Hyprland window rule (fullscreen on workspace 9 from the first frame, immediate present; `SUPER + ALT + M` goes there,
 `panelin5k-ctl workspace N` or `special` changes it). On a desktop
 without the Omarchy shell it writes a plain Hyprland snippet. `--dry-run` shows the changes first. Undo:
 `linux/distro/omarchy/desktop-integration.sh uninstall` and delete the three binaries.

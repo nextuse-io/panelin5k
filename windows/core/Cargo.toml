@@ -1,0 +1,65 @@
+[package]
+name = "panelin5k-windows"
+version = "0.1.0"
+edition = "2021"
+description = "Panelin5K Windows sender core: session, discovery, pairing, the session engine and the headless panelin5k-send.exe"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+name = "panelin5k_windows"
+path = "src/lib.rs"
+
+[[bin]]
+name = "panelin5k-send"
+path = "src/main.rs"
+
+[dependencies]
+# The project's own GPL crates, shared with the Linux sender.
+panelin5k-protocol = { path = "../../linux/protocol" }
+panelin5k-files = { path = "../../linux/files" }
+log = "0.4"
+mdns-sd = "0.13"
+socket2 = { version = "0.5", features = ["all"] }
+getrandom = "0.2"
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+windows = { version = "0.101.0", features = ["Wdk_Graphics_Direct3D", "Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Direct3D_Fxc", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_Security", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Media_KernelStreaming", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Performance", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem"] }
+
+# The `implement` macro of `windows` expands to paths in this crate (the audio volume callback).
+windows-core = "0.101"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Display",
+    "Win32_Devices_Enumeration_Pnp",
+    "Win32_Devices_Properties",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
+    "Win32_Security_Cryptography",
+    "Win32_System_Console",
+    "Win32_System_Com",
+    "Win32_System_Registry",
+    "Win32_System_Services",
+    "Win32_System_Pipes",
+    "Win32_System_IO",
+    "Win32_System_Power",
+    "Win32_System_SystemInformation",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+    # input injection
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_StationsAndDesktops",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+] }
+
+
+
+
+

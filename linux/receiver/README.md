@@ -32,7 +32,7 @@ The display side is the `backend::Backend` trait (one `Canvas` per session plus 
 | daemon + mock-sender `full 20` (loopback) | 51.0 (sender-bound, see below) | 3 (0.29 %) | 16.8 / 24.1 ms; mock e2e 46.6 / 55.0 ms | copy 3.46 ms, GPU 1.63 ms, 9.05 Gbit/s |
 
 - Full frames over loopback cannot reach 60 fps on this 4-core machine even with `--backend sim` (37–40 fps): mock-sender rendering plus 2×22 MB loopback copies are the limit, not the renderer. The in-process bench shows the renderer sustains 60 fps full-frame NV12.
-- Hyprland takes a commit at its next composite and flips one refresh later; a frame must be committed with its GPU work done about 4.5 ms before a vblank to make that vblank (bench lead 7 ms: 37.8 ms, lead 8–9 ms: 22–23 ms). Drops come from an unpaced 60.000 Hz source beating against the 59.98 Hz panel (two frames in one composite); vblank pacing removes them.
+- Composited (before the immediate present below): Hyprland takes a commit at its next composite and flips one refresh later; a frame must be committed with its GPU work done about 4.5 ms before a vblank to make that vblank (bench lead 7 ms: 37.8 ms, lead 8–9 ms: 22–23 ms). Drops come from an unpaced 60.000 Hz source beating against the 59.98 Hz panel (two frames in one composite); vblank pacing removes them.
 - NV12→RGB checked on a full-canvas dump of mock frame 120: 118,771 sampled pixels away from bar edges within ±1 of the reference formula; chroma edges are bilinear (two-pixel 3/4–1/4 blend), the frame counter reads 00000120.
 - `ZERO_COPY` is never reported (composited).
 
@@ -142,6 +142,24 @@ grep -E "session summary|render summary|WARN|ERROR" ~/.local/state/panelin5k/rec
 - **Unpaced latency depends on phase.** A free-running 60.000 Hz source beats against the 59.98 Hz panel, so commit→present lands at about 20 ms or about 33 ms depending on phase. The paced bench is the like-for-like comparison: about 3 ms off the path.
 - **Stats check** (mock-sender `rects --fps 75`): 751 applied, 597 presented, 153 superseded, 1 late. With `full` at 60 fps: 10 superseded (the 60.000 against 59.98 Hz beat), 0 late.
 
+## Immediate (tearing) present (default since 2026-12-22)
+The integration's window rule asks Hyprland to flip each new receiver frame as soon as it is committed: `allow_tearing = true` plus `immediate = true` on the `panelin5k` rule (`linux/distro/omarchy/desktop/hypr/panelin5k.lua`, `panelin5k-plain.lua`). Composited, a commit waited for the next composite and was shown one refresh later, which cost one full refresh (about 16.4 ms) plus a phase wait that sweeps 0 to 16.7 ms as a 60.000 Hz source beats against the 59.98 Hz panel.
+
+Measured on an iMac19,1 (Radeon RX 470, Hyprland 0.57.2), receiver binary unchanged (configuration change only), a sender streaming 60 fps full-screen video as full NV12 frames over Thunderbolt (MTU 60000), 100 s per run:
+
+| | Composited | Immediate |
+|---|---|---|
+| recv→present p50 / p95 | 22.6 / 33.4 ms | 2.34 / 2.46 ms |
+| End to end p50 (per second) | 30 to 52 ms, saw-tooth | 23.0 to 24.0 ms, flat |
+| End to end p50 (whole run) | 41 to 44 ms | 23.2 ms |
+| Superseded / late | 27 / 0 of 5476 | 0 / 0 of 5464 |
+
+- No tear line was visible by eye in moving full-screen video, including across the stitched panel's two halves.
+- Tearing only engages while the receiver window is fullscreen and visible (`hyprctl monitors` shows `tearingBlockedBy:` empty). Static pictures cannot tear visibly: an unchanged frame flips to the same pixels.
+- `allow_tearing` is Hyprland's master switch. Only windows that ask for tearing tear (this rule, or a game's `wp_tearing_control` hint), so a game that asks will tear too. To go back to composited presentation, drop `immediate = true` from the rule.
+- To try it at runtime without the integration: `hyprctl eval 'hl.config({ general = { allow_tearing = true } })'` and `hyprctl eval 'hl.window_rule({ name = "p5k-immediate", match = { class = "^(panelin5k)$" }, immediate = true })'`.
+- Not yet measured: the iMac18,3 (Radeon Pro 575), CachyOS, and a Mac sender with immediate present.
+
 ## Direct scanout (experiment, runtime only, restored afterwards)
 - **Setting it**: Hyprland 0.56.2 uses the Lua config, so `hyprctl keyword` is refused. Set it with `hyprctl eval 'hl.config({ render = { direct_scanout = N } })'`. The original value is 0.
 - **Results**:
@@ -160,4 +178,4 @@ grep -E "session summary|render summary|WARN|ERROR" ~/.local/state/panelin5k/rec
 - **Recommendation**: keep `render:direct_scanout = 0`. Do not set it in `hyprland.conf`/`hyprland.lua`, because 1 makes things worse on this machine. If the receiver ever owns a dmabuf swapchain, try it again.
 - `PANELIN5K_EGL_BITS=10` (experiment) picks a 10-bit window config. The default is now an exact 8-bit RGB, no-alpha match, chosen deterministically; until now the first `eglChooseConfig` result was taken. At `direct_scanout = 0` the two are identical in latency and GPU time.
 
-**Not done / not verified:** the 1 h soak and the unplug/replug recovery in under 2 s need the real cable; tearing was not checked by eye (composited with vsync, so none is expected); the overlay key toggle was not pressed (only `--overlay` was exercised over SSH); 60 fps full-frame end to end needs the real sender over Thunderbolt; `set_brightness`/`set_volume` and audio playback (sections above), tested with mock-sender on loopback only; HEVC is refused (`caps` are `nv12,bgra`).
+**Not done / not verified:** the 1 h soak and the unplug/replug recovery in under 2 s need the real cable; tearing with the immediate present was checked by eye on the iMac19,1 only (none seen); the overlay key toggle was not pressed (only `--overlay` was exercised over SSH); 60 fps full-frame end to end needs the real sender over Thunderbolt; `set_brightness`/`set_volume` and audio playback (sections above), tested with mock-sender on loopback only; HEVC is refused (`caps` are `nv12,bgra`).

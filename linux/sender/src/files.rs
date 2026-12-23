@@ -14,7 +14,7 @@ use std::sync::Arc;
 /// Start the drop folder for a session. `root`: None uses the desktop
 /// default. The inbound listener is at the protocol's fixed sender files
 /// port, bound to the session's interface if there is one.
-pub fn start(root: Option<PathBuf>, iface: Option<String>, ctl_addr: SocketAddr, session_id: [u8; 16], key: [u8; 32], peer_name: &str, quiet: bool) -> Result<Side, String> {
+pub fn start(root: Option<PathBuf>, iface: Option<String>, ctl_addr: SocketAddr, session_id: [u8; 16], key: [u8; 32], peer_name: &str, quiet: bool, memory: Option<PathBuf>) -> Result<Side, String> {
     let root = match root.or_else(default_root) {
         Some(r) => r,
         None => return Err("file exchange: no HOME, cannot place the drop folder".into()),
@@ -31,7 +31,8 @@ pub fn start(root: Option<PathBuf>, iface: Option<String>, ctl_addr: SocketAddr,
         }
         Event::Sent { path } => { if !quiet { eprintln!("files: sent {}", path.display()); } }
         Event::Failed { path, msg } => eprintln!("files: could not send {}: {msg}", path.display()),
+        Event::Progress { .. } => {}
     });
-    Side::start(SideOpts { root: root.clone(), iface, local_port: panelin5k_protocol::PORT_FILES, peer, session_id, key, peer_name }, Some(events))
+    Side::start(SideOpts { root: root.clone(), iface, local_port: panelin5k_protocol::PORT_FILES, peer, session_id, key, peer_name, memory }, Some(events))
         .map_err(|e| format!("file exchange: {e}"))
 }

@@ -6,6 +6,7 @@
 use crate::capture::{CaptureHandle, CapturedFrame};
 use crate::convert::{self, Image};
 use crate::ctl::{Cmd, Ctl};
+use crate::keepalive::{ControlWriter, Keepalive};
 use crate::link::{self, now_ns, ClockSync, Session};
 use crate::pacer::{Decision, VBlankPacer};
 use crate::planner::{FramePlan, PlannedRect, PlannerConfig, RectPlanner};
@@ -34,6 +35,9 @@ pub struct StreamOpts {
     pub ctl: Option<Arc<Ctl>>,
     /// The virtual display's Hyprland scale (the receiver's pointer motion is a fraction of its logical size).
     pub scale: f64,
+    /// Give up when the oldest unapplied frame is this many seconds old (normally 3). Longer only for slow
+    /// development links such as Wi-Fi, where a raw 5K FULL frame (~59 MB) takes seconds.
+    pub stall_timeout_s: f64,
 }
 
 #[derive(Default, Debug, Clone)]
@@ -70,8 +74,31 @@ pub fn pct(v: &[f64], p: f64) -> f64 {
     v[((v.len() as f64 - 1.0) * p).round() as usize]
 }
 
-/// Per frame in flight: when it was packed and (once the receiver says so) applied, sender clock.
-struct Tl { packed: u64, applied: u64 }
+/// Per frame in flight: when it passed each stage and (once the receiver says so) was applied, sender clock.
+struct Tl { ready: u64, seen: u64, start: u64, packed: u64, applied: u64, full: bool }
+
+type FrameLog = std::cell::RefCell<BufWriter<std::fs::File>>;
+
+/// The stages in ms; they add up to `e2e_ms`. `capture_ms` is the capture timestamp on the sender's clock.
+const FRAME_LOG_HEADER: &str = "seq,capture_ms,full,capture,queue,wait,encode,transfer,present,e2e_ms";
+
+fn open_frame_log(path: &std::path::Path) -> std::io::Result<FrameLog> {
+    let mut f = BufWriter::new(std::fs::File::create(path)?);
+    writeln!(f, "{FRAME_LOG_HEADER}")?;
+    Ok(f.into())
+}
+
+fn frame_line(seq: u64, ts: u64, t: &Tl, present: i64) -> String {
+    let ms = |from: u64, to: i64| (to - from as i64) as f64 / 1e6;
+    format!("{seq},{:.3},{},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3}", ts as f64 / 1e6, t.full as u8,
+        ms(ts, t.ready as i64), ms(t.ready, t.seen as i64), ms(t.seen, t.start as i64), ms(t.start, t.packed as i64),
+        ms(t.packed, t.applied as i64), ms(t.applied, present), ms(ts, present))
+}
+
+/// A write that fails only loses the line: the log must not end a session.
+fn frame_row(log: &FrameLog, seq: u64, ts: u64, t: &Tl, present: i64) {
+    let _ = writeln!(log.borrow_mut(), "{}", frame_line(seq, ts, t, present));
+}
 
 enum Event { Msg(Control, u64), Closed(String), Frame(Result<CapturedFrame, String>), Cmd(Cmd) }
 
@@ -114,21 +141,14 @@ fn stripe_worker(s: TcpStream, rx: mpsc::Receiver<Part>, bytes: Arc<AtomicU64>, 
 /// Builds the rect payloads for a plan from `img` and splits them into parts (macOS `Streamer.send`):
 /// a FULL frame becomes one band per stripe; otherwise rects go largest-first onto the least-loaded part,
 /// one part when the frame is under 512 KiB.
-fn pack(plan: &FramePlan, img: &Image, stripes: usize, pool: &BufPool) -> Vec<Vec<(RectDesc, Vec<u8>)>> {
+fn pack(plan: &FramePlan, img: &Image, plane: Option<&[u8]>, stripes: usize, pool: &BufPool) -> Vec<Vec<(RectDesc, Vec<u8>)>> {
     let (w, h) = (img.w, img.h);
     let mut rects = plan.rects.clone();
     if plan.flags & FLAG_FULL != 0 && stripes > 1 && rects.len() == 1 {
         let band = (h / stripes) & !1;
         rects = (0..stripes).map(|i| PlannedRect { x: 0, y: i * band, w, h: if i == stripes - 1 { h - i * band } else { band }, format: rects[0].format }).collect();
     }
-    let mut entries: Vec<(RectDesc, Vec<u8>)> = rects.iter().map(|r| {
-        let mut data = pool.get(r.byte_count());
-        match r.format {
-            PixelFormat::Nv12 => convert::nv12_rect(img, r.x, r.y, r.w, r.h, &mut data),
-            _ => convert::bgra_rect(img, r.x, r.y, r.w, r.h, &mut data),
-        }
-        (RectDesc { x: r.x as u16, y: r.y as u16, w: r.w as u16, h: r.h as u16, format: r.format, data_len: data.len() as u32 }, data)
-    }).collect();
+    let mut entries: Vec<(RectDesc, Vec<u8>)> = rects.iter().map(|r| entry(r, img, plane, pool)).collect();
     let total: usize = entries.iter().map(|e| e.1.len() + RECT_DESC_LEN).sum();
     let n = if total < 512 * 1024 { 1 } else { stripes.min(entries.len()).max(1) };
     entries.sort_by_key(|e| std::cmp::Reverse(e.1.len()));
@@ -142,10 +162,14 @@ fn pack(plan: &FramePlan, img: &Image, stripes: usize, pool: &BufPool) -> Vec<Ve
     parts
 }
 
-fn entry(r: &PlannedRect, img: &Image, pool: &BufPool) -> (RectDesc, Vec<u8>) {
+/// `plane`: a finished NV12 plane of the whole frame (a capture that converts on the GPU); NV12 rects are cut out of it.
+fn entry(r: &PlannedRect, img: &Image, plane: Option<&[u8]>, pool: &BufPool) -> (RectDesc, Vec<u8>) {
     let mut data = pool.get(r.byte_count());
     match r.format {
-        PixelFormat::Nv12 => convert::nv12_rect(img, r.x, r.y, r.w, r.h, &mut data),
+        PixelFormat::Nv12 => match plane {
+            Some(p) => convert::nv12_rect_from_plane(p, img.w, img.h, r.x, r.y, r.w, r.h, &mut data),
+            None => convert::nv12_rect(img, r.x, r.y, r.w, r.h, &mut data),
+        },
         _ => convert::bgra_rect(img, r.x, r.y, r.w, r.h, &mut data),
     }
     (RectDesc { x: r.x as u16, y: r.y as u16, w: r.w as u16, h: r.h as u16, format: r.format, data_len: data.len() as u32 }, data)
@@ -153,7 +177,7 @@ fn entry(r: &PlannedRect, img: &Image, pool: &BufPool) -> (RectDesc, Vec<u8>) {
 
 /// Like `pack`, but hands each part to `on_part(index, count, rects)` as soon as it exists. A FULL frame is one band
 /// per stripe: band 0 is on the wire while band 1 is still being converted (the wire time overlaps the conversion).
-fn pack_send(plan: &FramePlan, img: &Image, stripes: usize, pool: &BufPool,
+fn pack_send(plan: &FramePlan, img: &Image, plane: Option<&[u8]>, stripes: usize, pool: &BufPool,
              on_part: &mut dyn FnMut(usize, usize, Vec<(RectDesc, Vec<u8>)>) -> Res<()>) -> Res<()> {
     if plan.flags & FLAG_FULL != 0 && stripes > 1 && plan.rects.len() == 1 {
         let (w, h, f) = (img.w, img.h, plan.rects[0].format);
@@ -162,11 +186,11 @@ fn pack_send(plan: &FramePlan, img: &Image, stripes: usize, pool: &BufPool,
         let band = (h / n) & !1;
         for i in 0..n {
             let r = PlannedRect { x: 0, y: i * band, w, h: if i == n - 1 { h - i * band } else { band }, format: f };
-            on_part(i, n, vec![entry(&r, img, pool)])?;
+            on_part(i, n, vec![entry(&r, img, plane, pool)])?;
         }
         return Ok(());
     }
-    let parts = pack(plan, img, stripes, pool);
+    let parts = pack(plan, img, plane, stripes, pool);
     let n = parts.len();
     for (i, p) in parts.into_iter().enumerate() { on_part(i, n, p)?; }
     Ok(())
@@ -227,6 +251,7 @@ fn run_loop(sess: &mut Session, cap: CaptureHandle, opts: &StreamOpts, erx: mpsc
     let (mut seq, mut applied_seq) = (0u64, 0u64);
     let mut need_full = true;
     let mut reference: Option<usize> = None;
+    let mut ref_plane = false; // the reference buffer has a finished NV12 plane
     let mut pending: Option<(CapturedFrame, Vec<bool>)> = None;
     let mut last_change = now_ns();
     let maps = cap.maps.clone();
@@ -234,10 +259,14 @@ fn run_loop(sess: &mut Session, cap: CaptureHandle, opts: &StreamOpts, erx: mpsc
     let mut wcs = [0u64; 5]; // capture counters at the start of the per-second window
     let img = |i: usize| Image { px: maps[i].bytes(), stride: cap.stride, w, h, swap_rb: cap.swap_rb, xtiled: cap.xtiled };
 
-    for _ in 0..8 { link::send(&mut sess.control, &Control::Ping { t1: now_ns() })?; }
+    // Pings (the receiver drops a session after 3 s without traffic) come from their own thread, not from this loop:
+    // converting a full 5K frame alone keeps the loop busy for about a second, and a stall of 3 s ended sessions.
+    let wr = ControlWriter::new(sess.control.try_clone()?);
+    for _ in 0..8 { wr.send(&Control::Ping { t1: now_ns() })?; }
+    let _keepalive = Keepalive::start(wr.clone(), Duration::from_secs(1))?;
     let start = now_ns();
     let end = if opts.secs > 0.0 { start + (opts.secs * 1e9) as u64 } else { u64::MAX };
-    let (mut last_ping, mut last_stat) = (start, start);
+    let mut last_stat = start;
     let mut held = crate::latency::HeldMin::default();
     let mut win = Report::default(); // counters at the start of the per-second window
     let (mut win_e2e, mut win_enc, mut win_age) = (0usize, 0usize, 0usize);
@@ -252,17 +281,22 @@ fn run_loop(sess: &mut Session, cap: CaptureHandle, opts: &StreamOpts, erx: mpsc
     let mut pace_until = 0u64;
     let mut evs: Vec<Event> = Vec::new();
 
+    // P5K_FRAME_LOG=<file>: one CSV line per shown frame, to find what makes the slow ones slow.
+    let frame_log = std::env::var_os("P5K_FRAME_LOG").and_then(|p| match open_frame_log(p.as_ref()) {
+        Ok(f) => Some(f),
+        Err(e) => { eprintln!("frame log off: {e}"); None }
+    });
     let quiet = opts.quiet;
     let injector = if sess.receiver_caps.iter().any(|c| c == "input") {
         match crate::input::Injector::start((w as f64 / opts.scale.max(0.1), h as f64 / opts.scale.max(0.1))) {
             Ok(i) => {
                 let allowed = ctl.map_or(true, |c| c.input_allowed.load(Ordering::Relaxed));
-                link::send(&mut sess.control, &Control::InputState { on: allowed, why: if allowed { String::new() } else { "disabled".into() }, rel: true })?;
+                wr.send(&Control::InputState { on: allowed, why: if allowed { String::new() } else { "disabled".into() }, rel: true })?;
                 Some(i)
             }
             Err(e) => {
                 if !quiet { println!("input from the receiver is off: {e}"); }
-                link::send(&mut sess.control, &Control::InputState { on: false, why: "unsupported".into(), rel: true })?;
+                wr.send(&Control::InputState { on: false, why: "unsupported".into(), rel: true })?;
                 None
             }
         }
@@ -306,7 +340,11 @@ fn run_loop(sess: &mut Session, cap: CaptureHandle, opts: &StreamOpts, erx: mpsc
                         rep.e2e_ms.push((present_ns as i64 - (*c as i64 + o)) as f64 / 1e6);
                     }
                     if let (Some(t), Some(o)) = (tl.get(&seq), clock.offset()) {
-                        if t.applied != 0 { rep.seg[5].push(((present_ns as i64 - o) - t.applied as i64) as f64 / 1e6); }
+                        if t.applied != 0 {
+                            let present = present_ns as i64 - o;
+                            rep.seg[5].push((present - t.applied as i64) as f64 / 1e6);
+                            if let (Some(log), Some(&ts)) = (&frame_log, capture_ts.get(&seq)) { frame_row(log, seq, ts, t, present); }
+                        }
                     }
                     tl.retain(|k, _| *k + 600 > seq);
                     capture_ts.retain(|k, _| *k + 600 > seq);
@@ -320,11 +358,12 @@ fn run_loop(sess: &mut Session, cap: CaptureHandle, opts: &StreamOpts, erx: mpsc
                     if let Some(c) = ctl { c.update(serde_json::json!({ "volume": { "value": value, "muted": muted } })); }
                     if !quiet { println!("receiver volume {value:.3}{}", if muted { " (muted)" } else { "" }); }
                 }
-                Control::InputActive { .. } | Control::InputRel { .. } | Control::InputBtn { .. } | Control::InputScroll { .. }
+                Control::InputActive { .. } | Control::InputPtr { .. } | Control::InputRel { .. } | Control::InputBtn { .. } | Control::InputScroll { .. }
                 | Control::InputKey { .. } | Control::InputRelease {} => {
                     if let Control::InputActive { on } = &m { if let Some(c) = ctl { c.set_input(None, Some(*on)); } }
                     if ctl.map_or(true, |c| c.input_allowed.load(Ordering::Relaxed)) { if let Some(i) = &injector { i.handle(&m); } }
                 }
+                Control::CaptureState { kind, on, why } => { if let Some(c) = ctl { c.on_capture_state(&kind, on, &why); } }
                 Control::Error { code, msg } => return Err(format!("receiver error: {code} {msg}").into()),
                 Control::Bye { reason } => { rep.end = format!("receiver said bye: {reason}"); return Ok(false); }
                 _ => {}
@@ -357,8 +396,9 @@ fn run_loop(sess: &mut Session, cap: CaptureHandle, opts: &StreamOpts, erx: mpsc
             if !alive { break; }
             match ev {
                 Event::Cmd(Cmd::Disconnect) => { rep.end = "disconnected on the sender".into(); alive = false; }
-                Event::Cmd(Cmd::Brightness(v)) => link::send(&mut sess.control, &Control::SetBrightness { value: v })?,
-                Event::Cmd(Cmd::Volume(v, m)) => link::send(&mut sess.control, &Control::SetVolume { value: v, muted: m })?,
+                Event::Cmd(Cmd::Brightness(v)) => wr.send(&Control::SetBrightness { value: v })?,
+                Event::Cmd(Cmd::Volume(v, m)) => wr.send(&Control::SetVolume { value: v, muted: m })?,
+                Event::Cmd(Cmd::Send(m)) => wr.send(&m)?,
                 Event::Cmd(Cmd::Tune(k, v)) => match k.as_str() {
                     "pace_lead" => pacer.lead_ns = (v * 1e6) as i64,
                     "pacing" => pace_on = v != 0.0,
@@ -371,11 +411,10 @@ fn run_loop(sess: &mut Session, cap: CaptureHandle, opts: &StreamOpts, erx: mpsc
         if !alive { break; }
 
         let now = now_ns();
-        if now - last_ping >= 1_000_000_000 { link::send(&mut sess.control, &Control::Ping { t1: now })?; last_ping = now; }
         if seq - applied_seq >= max_inflight {
             if !stalled && pending.is_some() { rep.flow_stalls += 1; stalled = true; }
-            if now - capture_ts.get(&(applied_seq + 1)).copied().unwrap_or(now) > 3_000_000_000 && seq > applied_seq {
-                return Err("receiver stopped applying frames (3 s without frame_applied)".into());
+            if now - capture_ts.get(&(applied_seq + 1)).copied().unwrap_or(now) > (opts.stall_timeout_s * 1e9) as u64 && seq > applied_seq {
+                return Err(format!("receiver stopped applying frames ({} s without frame_applied; a slow link needs --stall-timeout S)", opts.stall_timeout_s).into());
             }
         } else {
             stalled = false;
@@ -399,10 +438,17 @@ fn run_loop(sess: &mut Session, cap: CaptureHandle, opts: &StreamOpts, erx: mpsc
                 let force = need_full || reference.is_none();
                 // When the compositor damaged (almost) every tile, as under full-screen video, the diff only confirms it.
                 let damaged = cand.iter().filter(|c| **c).count();
-                let changed = if force { vec![true; tiles] } else if damaged * 10 >= tiles * 9 { cand } else { convert::diff_tiles(&img(f.buf), &img(reference.unwrap()), &cand, planner.tiles_x, 64) };
+                // A capture that already converted on its GPU (`f.nv12`) did not read the BGRA pixels back: its damage is what changed.
+                let changed = if force { vec![true; tiles] } else if damaged * 10 >= tiles * 9 || f.nv12 { cand } else {
+                    let mut c = convert::diff_tiles(&img(f.buf), &img(reference.unwrap()), &cand, planner.tiles_x, 64);
+                    // Pixels of lossy tiles in the reference may be missing (`prepare_bgra`): such a tile cannot be compared, so it is sent again.
+                    if cap.lazy_bgra() { for i in 0..tiles { if cand[i] && planner.is_lossy(i) { c[i] = true; } } }
+                    c
+                };
                 let plan = planner.plan(&changed, force);
                 rep.encode_ms.push((now_ns() - t0) as f64 / 1e6);
                 if let Some(old) = reference.replace(f.buf) { let _ = cap.free.send(old); }
+                ref_plane = f.nv12;
                 if force { need_full = false; }
                 if let Some(p) = plan { last_change = now_ns(); job = Some((p, f.buf, f.ts_ns, f.ready_ns, f.seen_ns)); }
             } else if let (true, Some(r)) = (need_full, reference) {
@@ -417,19 +463,25 @@ fn run_loop(sess: &mut Session, cap: CaptureHandle, opts: &StreamOpts, erx: mpsc
                 seq += 1;
                 rep.age_ms.push(now_ns().saturating_sub(ts) as f64 / 1e6);
                 let image = img(buf);
+                // NV12 rects come from the capture's finished plane when it has one for this buffer; every other rect is read from the
+                // BGRA pixels, which a capture that skipped them has to fill in first.
+                let plane = if Some(buf) == reference && ref_plane { cap.plane(buf) } else { None };
+                let need: Vec<crate::capture::Rect> = plan.rects.iter().filter(|r| r.format != PixelFormat::Nv12 || plane.is_none())
+                    .map(|r| (r.x as i32, r.y as i32, r.w as i32, r.h as i32)).collect();
+                if !need.is_empty() { cap.prepare_bgra(buf, &need); }
                 let mut send_part = |i: usize, n: usize, rects: Vec<(RectDesc, Vec<u8>)>| -> Res<()> {
                     let hd = FrameHeader { kind: FrameKind::Rects, flags: plan.flags, seq, capture_ts_ns: ts, send_ts_ns: 0, canvas_w: w as u16, canvas_h: h as u16,
                         part_index: i as u16, part_count: n as u16, rect_count: rects.len() as u16, payload_len: rects.iter().map(|r| RECT_DESC_LEN + r.1.len()).sum::<usize>() as u32 };
                     txs[i % stripes].send((hd, rects)).map_err(|_| "stripe worker ended")?;
                     Ok(())
                 };
-                pack_send(&plan, &image, stripes, &pool, &mut send_part)?;
+                pack_send(&plan, &image, plane, stripes, &pool, &mut send_part)?;
                 if let Some(e) = rep.encode_ms.last_mut() { if plan.flags & FLAG_REFINE == 0 { *e += (now_ns() - t0) as f64 / 1e6; } }
                 let packed = now_ns();
                 capture_ts.insert(seq, ts);
                 starts.insert(seq, pump_start);
                 if ready != 0 {
-                    tl.insert(seq, Tl { packed, applied: 0 });
+                    tl.insert(seq, Tl { packed, applied: 0, ready, seen, start: pump_start, full: plan.flags & FLAG_FULL != 0 });
                     rep.seg[0].push(ready.saturating_sub(ts) as f64 / 1e6);
                     rep.seg[1].push(seen.saturating_sub(ready) as f64 / 1e6);
                     rep.seg[2].push(pump_start.saturating_sub(seen) as f64 / 1e6);
@@ -448,7 +500,7 @@ fn run_loop(sess: &mut Session, cap: CaptureHandle, opts: &StreamOpts, erx: mpsc
             if allowed != input_told {
                 input_told = allowed;
                 if !allowed { i.release_all(); c.set_input(None, Some(false)); }
-                link::send(&mut sess.control, &Control::InputState { on: allowed, why: if allowed { String::new() } else { "disabled".into() }, rel: true })?;
+                wr.send(&Control::InputState { on: allowed, why: if allowed { String::new() } else { "disabled".into() }, rel: true })?;
             }
         }
         let now = now_ns();
@@ -485,7 +537,7 @@ fn run_loop(sess: &mut Session, cap: CaptureHandle, opts: &StreamOpts, erx: mpsc
                     crate::latency::log(&format!("rolling-min 10 s: {:.1} ms = {}", held_ms, crate::latency::frames_text(held_ms)));
                 }
                 c.update(serde_json::json!({ "stats": {
-                    "fps": f((rep.sent - win.sent) as f64 / dt), "captured_fps": f((rep.captured - win.captured) as f64 / dt),
+                    "updates": rep.sent - win.sent, "bytes": b - win.bytes, "fps": f((rep.sent - win.sent) as f64 / dt), "captured_fps": f((rep.captured - win.captured) as f64 / dt),
                     "gbit_s": f((b - win.bytes) as f64 * 8.0 / dt / 1e9), "e2e_ms_p50": f(pct(e, 0.5)), "e2e_ms_p95": f(pct(e, 0.95)),
                     "encode_ms_p50": f(pct(enc, 0.5)), "refresh_hz": f(pacer.refresh_hz()), "pipeline_ms": f(pacer.pipeline_ms()),
                     "rtt_ms": f(clock.min_rtt_ns().unwrap_or(0) as f64 / 1e6), "inflight": seq - applied_seq,
@@ -504,7 +556,7 @@ fn run_loop(sess: &mut Session, cap: CaptureHandle, opts: &StreamOpts, erx: mpsc
             last_stat = now;
         }
     }
-    let _ = link::send(&mut sess.control, &Control::Bye { reason: if rep.end.is_empty() { "done".into() } else { rep.end.clone() } });
+    let _ = wr.send(&Control::Bye { reason: if rep.end.is_empty() { "done".into() } else { rep.end.clone() } });
     drop(txs);
     rep.bytes = bytes.load(Ordering::Relaxed);
     rep.min_rtt_ns = clock.min_rtt_ns();
@@ -528,5 +580,19 @@ impl Report {
     fn clone_counts(&self) -> Report {
         Report { captured: self.captured, merged: self.merged, sent: self.sent, bgra: self.bgra, nv12: self.nv12, full: self.full, refine: self.refine,
             applied: self.applied, presented: self.presented, flow_stalls: self.flow_stalls, paced: self.paced, full_requests: self.full_requests, ..Default::default() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frame_log_stages_add_up_to_the_latency() {
+        let ms = 1_000_000u64;
+        let t = Tl { ready: 112 * ms, seen: 113 * ms, start: 115 * ms, packed: 117 * ms, applied: 126 * ms, full: true };
+        let line = frame_line(7, 100 * ms, &t, 130 * ms as i64);
+        assert_eq!(line.split(',').count(), FRAME_LOG_HEADER.split(',').count());
+        assert_eq!(line, "7,100.000,1,12.000,1.000,2.000,2.000,9.000,4.000,30.000");
     }
 }

@@ -10,7 +10,7 @@ model_supported() { [[ $P5K_MODEL == iMac18,3 || $P5K_MODEL == iMac19,1 ]]; }
 model_series() {
     case $P5K_MODEL in
         iMac19,1) echo "7.3" ;;
-        *)        echo "7.1 7.2" ;;
+        *)        echo "7.1 7.2 7.3" ;;
     esac
 }
 

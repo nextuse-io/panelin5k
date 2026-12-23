@@ -1,0 +1,3 @@
+; SPDX-License-Identifier: MS-PL
+; No exports: the UMDF host loads the driver through FxDriverEntryUm, which calls DriverEntry.
+EXPORTS

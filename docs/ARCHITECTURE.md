@@ -41,7 +41,7 @@ audio capture → PCM packets                           Drop folder ⇄ Drop fol
 
 ## Audio, controls, input, files
 - **Audio:** 48 kHz PCM in 5 ms packets; the receiver keeps a small jitter buffer and corrects clock drift (§7).
-- **Brightness and volume:** set from either side and kept in sync both ways (§5.4).
+- **Brightness and volume:** set from either side and kept in sync both ways (§5.4). The Windows sender does not link the volume: the iMac's and the PC's are independent.
 - **Keyboard and mouse:** the receiver can forward its keyboard and mouse to the sender as USB HID usages and
   normalised pointer positions; a fixed release chord always gives them back (§5.5).
 - **File exchange:** a Drop folder on each side; files move over the same cable (§5.7, `docs/file-exchange.md`).
@@ -61,6 +61,9 @@ audio capture → PCM packets                           Drop folder ⇄ Drop fol
   tile diff and pixel packing, Network.framework bound to the Thunderbolt interface. One app for sender and receiver.
 - **Linux** (`linux/sender`): a headless Hyprland output as the virtual screen, capture with
   `ext-image-copy-capture-v1` (only damaged regions are copied), the same planner as the macOS sender. Details: `linux/sender/README.md`.
+- **Windows 11** (`windows/`): a virtual 5K monitor from an IddCx driver (our own, or the signed Virtual Display Driver),
+  Desktop Duplication capture, GPU tile diff and NV12 conversion, the Linux sender's frame loop (compiled from
+  `linux/sender/src`), a tray app, a display service and its own setup program. Details: `windows/README.md`.
 
 ## Extending it
 New senders and receivers implement `PROTOCOL.md` and pass the golden vectors (`protocol/vectors/`), then test against

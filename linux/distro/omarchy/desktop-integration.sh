@@ -26,7 +26,7 @@
 #   --only LIST         comma-separated components (default: all)
 #   --system-sh PATH    panelin5k-system.sh for the menu's "Run verify" (default: next to this script)
 #   --enable            also enable and start the systemd unit (install)
-#   --no-reload         do not call systemctl/omarchy-shell (implied when --config-home is not ~/.config)
+#   --no-reload         do not call systemctl/hyprctl/omarchy-shell (implied when --config-home is not ~/.config)
 #   --dry-run           print what would change
 set -euo pipefail
 
@@ -170,7 +170,16 @@ PY
 reload_systemd() { (( RELOAD && ! DRY )) && command -v systemctl >/dev/null && systemctl --user daemon-reload || true; }
 shell_ipc() { (( RELOAD && ! DRY )) && command -v omarchy-shell >/dev/null && "$@" || true; }
 
+reload_hypr() { # a changed window rule only takes effect after a reload
+  (( RELOAD )) && command -v hyprctl >/dev/null || return 0
+  if (( DRY )); then say "would run hyprctl reload"; return; fi
+  local inst=(); [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] || inst=(-i 0)   # over SSH: the first instance
+  if hyprctl "${inst[@]}" reload >/dev/null 2>&1; then say "reloaded Hyprland"
+  else say "hypr: no reload (run 'hyprctl reload' in the session)"; fi
+}
+
 # --- components ------------------------------------------------------------------------------------
+HYPR_PREV="$DATA/panelin5k/backup/panelin5k.lua"   # the snippet an update replaced
 APP_DESKTOP="$DATA/applications/org.panelin5k.Control.desktop"
 APP_ICON="$DATA/icons/hicolor/scalable/apps/panelin5k.svg"
 UNIT="$CONFIG/systemd/user/panelin5k-receiver.service"
@@ -207,17 +216,20 @@ install_hypr() {
   [[ -f $HYPR_LUA ]] || { say "hypr: no $HYPR_LUA (Hyprland Lua config), skipped"; return; }
   if [[ -f ${OMARCHY_PATH:-/usr/share/omarchy}/default/hypr/require_optional.lua ]]; then
     subst "$SRC/hypr/panelin5k.lua" > "$TMP/panelin5k.lua"
-    put_file "$TMP/panelin5k.lua" "$HYPR_OURS"
     # Omarchy's optional require: a missing panelin5k.lua never breaks the Hyprland config.
     printf '%s\n' 'require("default.hypr.require_optional").module("hypr.panelin5k")' > "$TMP/hypr-block"
   else
     # No Omarchy helpers (CachyOS and other plain Lua configs): the plain `hl` snippet, loaded by absolute path,
     # because a config's own require() root differs from distro to distro. pcall: a broken file never breaks Hyprland.
     subst "$SRC/hypr/panelin5k-plain.lua" > "$TMP/panelin5k.lua"
-    put_file "$TMP/panelin5k.lua" "$HYPR_OURS"
     printf '%s\n' "pcall(dofile, \"$HYPR_OURS\")" > "$TMP/hypr-block"
   fi
+  local changed=0
+  cmp -s "$TMP/panelin5k.lua" "$HYPR_OURS" && has_block "$HYPR_LUA" && grep -qxF -- "$(cat "$TMP/hypr-block")" "$HYPR_LUA" || changed=1
+  if [[ -f $HYPR_OURS ]] && ! cmp -s "$TMP/panelin5k.lua" "$HYPR_OURS"; then put_file "$HYPR_OURS" "$HYPR_PREV"; fi
+  put_file "$TMP/panelin5k.lua" "$HYPR_OURS"
   insert_block "$HYPR_LUA" "--" end "$TMP/hypr-block"
+  (( ! changed )) || reload_hypr
 }
 install_menu() {
   [[ -d $CONFIG/omarchy ]] || { say "menu: no Omarchy config, skipped"; return; }
@@ -283,7 +295,11 @@ uninstall_all() {
     (( RELOAD && ! DRY )) && systemctl --user disable --now panelin5k-tray.service 2>/dev/null || true
     del_file "$TRAY_UNIT"; reload_systemd
   fi
-  want hypr && { remove_block "$HYPR_LUA"; del_file "$HYPR_OURS"; }
+  if want hypr; then
+    local had=0; [[ -e $HYPR_OURS ]] && had=1
+    remove_block "$HYPR_LUA"; del_file "$HYPR_OURS"; del_file "$HYPR_PREV"
+    (( ! had )) || reload_hypr
+  fi
   want menu && remove_block "$MENU"
   if want plugin && [[ -f $PLUGIN/.panelin5k-managed ]]; then
     shell_ipc omarchy-plugin-disable "$PLUGIN_ID" >/dev/null

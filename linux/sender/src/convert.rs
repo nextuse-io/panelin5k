@@ -88,6 +88,21 @@ pub fn bgra_rect(img: &Image, x: usize, y: usize, w: usize, h: usize, out: &mut 
     }
 }
 
+/// NV12 of one rectangle (x, y, w, h even) taken from a finished full-frame NV12 plane instead of converted: `plane` is the
+/// Y plane (`pw` x `ph` bytes) followed by the interleaved CbCr plane (`pw` x `ph / 2` bytes), both with rows `pw` bytes long.
+/// The output has the layout of `nv12_rect` (PROTOCOL.md §6.3). For a capture that converts on the GPU.
+pub fn nv12_rect_from_plane(plane: &[u8], pw: usize, ph: usize, x: usize, y: usize, w: usize, h: usize, out: &mut Vec<u8>) {
+    debug_assert!(x % 2 == 0 && y % 2 == 0 && w % 2 == 0 && h % 2 == 0 && x + w <= pw && y + h <= ph && plane.len() >= pw * ph * 3 / 2);
+    out.reserve(w * h * 3 / 2);
+    if x == 0 && w == pw {
+        out.extend_from_slice(&plane[y * pw..(y + h) * pw]);
+        out.extend_from_slice(&plane[pw * ph + y / 2 * pw..pw * ph + (y + h) / 2 * pw]);
+        return;
+    }
+    for r in y..y + h { out.extend_from_slice(&plane[r * pw + x..r * pw + x + w]); }
+    for r in y / 2..(y + h) / 2 { let o = pw * ph + r * pw + x; out.extend_from_slice(&plane[o..o + w]); }
+}
+
 /// Round to nearest and clamp to a byte (half up; `round_ties_even` is a libm call without SSE4.1).
 #[inline(always)]
 fn q(v: f32) -> u8 { (v.clamp(0.0, 255.0) + 0.5) as u8 }
@@ -262,6 +277,23 @@ mod simd {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn rect_from_plane_matches_converting_the_rect() {
+        let (w, h) = (64usize, 32usize);
+        let px: Vec<u8> = (0..w * h * 4).map(|i| (i * 31 % 253) as u8).collect();
+        let im = Image { px: &px, stride: w * 4, w, h, swap_rb: false, xtiled: false };
+        let mut plane = Vec::new();
+        nv12_rect(&im, 0, 0, w, h, &mut plane);
+        for &(x, y, rw, rh) in &[(0, 0, w, h), (0, 8, w, 16), (16, 4, 32, 12), (2, 0, 6, 2)] {
+            let (mut a, mut b) = (Vec::new(), Vec::new());
+            nv12_rect(&im, x, y, rw, rh, &mut a);
+            nv12_rect_from_plane(&plane, w, h, x, y, rw, rh, &mut b);
+            assert_eq!(a.len(), b.len());
+            // The chroma of a rect is the 2x2 average of its own pixels, so the plane and the rect agree exactly.
+            assert_eq!(a, b, "rect {x},{y} {rw}x{rh}");
+        }
+    }
+
     use super::*;
 
     fn img(w: usize, h: usize, f: impl Fn(usize, usize) -> [u8; 4]) -> Vec<u8> {

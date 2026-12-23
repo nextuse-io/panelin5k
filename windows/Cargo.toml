@@ -1,0 +1,9 @@
+[workspace]
+resolver = "2"
+members = ["core", "app", "service", "setup"]
+
+[profile.release]
+debug = 1
+
+[profile.dev]
+opt-level = 3

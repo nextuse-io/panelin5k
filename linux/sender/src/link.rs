@@ -22,18 +22,52 @@ pub fn now_ns() -> u64 {
     ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
 }
 
-/// Clock offset (receiver - sender) from the minimum-RTT sample of the last 16 pings (PROTOCOL.md §5.3).
+/// Clock offset (receiver - sender) from the pings of the last minute (PROTOCOL.md §5.3).
+/// The clocks drift (tens to hundreds of ppm), so the newest-minimum-RTT sample goes stale: a line is
+/// fitted through the low-RTT samples and read at the current time. Fewer than 8 samples, or less
+/// than 8 s of spread, fall back to the minimum-RTT sample.
 #[derive(Default)]
-pub struct ClockSync { samples: std::collections::VecDeque<(i64, i64)> }
+pub struct ClockSync { samples: std::collections::VecDeque<(i64, i64, i64)> } // (rtt, offset, t4)
 
 impl ClockSync {
     pub fn add(&mut self, t1: u64, t2: u64, t3: u64, t4: u64) {
         let (t1, t2, t3, t4) = (t1 as i64, t2 as i64, t3 as i64, t4 as i64);
-        self.samples.push_back(((t4 - t1) - (t3 - t2), ((t2 - t1) + (t3 - t4)) / 2));
-        if self.samples.len() > 16 { self.samples.pop_front(); }
+        self.samples.push_back(((t4 - t1) - (t3 - t2), ((t2 - t1) + (t3 - t4)) / 2, t4));
+        if self.samples.len() > 60 { self.samples.pop_front(); }
     }
-    pub fn offset(&self) -> Option<i64> { self.samples.iter().min_by_key(|s| s.0).map(|s| s.1) }
+    pub fn offset(&self) -> Option<i64> { self.offset_at(now_ns() as i64) }
+    pub fn offset_at(&self, at: i64) -> Option<i64> {
+        let best = self.samples.iter().min_by_key(|s| s.0)?;
+        let keep: Vec<&(i64, i64, i64)> = self.samples.iter().filter(|s| s.0 <= best.0 * 2 + 200_000).collect();
+        let (first, last) = (keep.iter().map(|s| s.2).min()?, keep.iter().map(|s| s.2).max()?);
+        if keep.len() < 8 || last - first < 8_000_000_000 { return Some(best.1); }
+        let n = keep.len() as f64;
+        let (mx, my) = (keep.iter().map(|s| (s.2 - first) as f64).sum::<f64>() / n, keep.iter().map(|s| s.1 as f64).sum::<f64>() / n);
+        let (mut sxx, mut sxy) = (0.0, 0.0);
+        for s in &keep { let (dx, dy) = ((s.2 - first) as f64 - mx, s.1 as f64 - my); sxx += dx * dx; sxy += dx * dy; }
+        let slope = (sxy / sxx).clamp(-1e-3, 1e-3);
+        Some((my + slope * ((at - first) as f64 - mx)).round() as i64)
+    }
     pub fn min_rtt_ns(&self) -> Option<i64> { self.samples.iter().map(|s| s.0).min() }
+}
+
+#[cfg(test)]
+mod clock_tests {
+    use super::*;
+    #[test]
+    fn follows_a_drifting_clock() {
+        let mut c = ClockSync::default();
+        // receiver runs 300 ppm fast, offset 5 s at t=0, 0.2 ms RTT, one ping per second for 40 s
+        let off = |t: i64| 5_000_000_000 + t * 3 / 10_000;
+        for i in 0..40i64 {
+            let t1 = 1_000_000_000 + i * 1_000_000_000;
+            let t2 = t1 + 100_000 + off(t1);
+            c.add(t1 as u64, t2 as u64, t2 as u64, (t1 + 200_000) as u64);
+        }
+        let at = 39_000_000_000i64 + 1_000_000_000 + 30_000_000;
+        let err = (c.offset_at(at).unwrap() - off(at)).abs();
+        assert!(err < 100_000, "error {err} ns");
+    }
 }
 
 // ---------- identity and keys ----------

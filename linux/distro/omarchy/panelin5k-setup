@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # panelin5k-setup: one command from stock Omarchy to a working Panelin5K receiver on an iMac18,3 or iMac19,1.
 #
-#   panelin5k-setup preflight                      read-only checks (stage 0)
+#   panelin5k-setup preflight [STAGE...]           read-only checks (stage 0); only what those stages need
 #   panelin5k-setup install [options] [STAGE...]   stages: system receiver integration firewall hooks (default: all)
+#   panelin5k-setup update [options]               update an existing install; kernel and boot stay untouched: receiver,
+#                                                  integration, firewall, the thunderbolt module, hooks if applied
 #   panelin5k-setup status                         what is applied (state file + live checks)
 #   panelin5k-setup verify                         stage 5: green/red summary, exit 1 on any red
 #   panelin5k-setup repair [--modules LIST]        re-apply recorded modules for the newest installed kernel (default: every module in the state file)
@@ -20,10 +22,13 @@
 #   --binary FILE|URL   receiver stage: install a release tarball (see linux/tools/release.sh) instead of building; needs FILE.sha256 and FILE.sha256.asc next to it
 #   --pubkey FILE       GPG public key that signed the release (default: panelin5k-release.pub next to this script)
 #   --allow-unsigned    accept a tarball with a matching checksum but no signature (testing only)
+#   --no-snapshot       do not take a snapper snapshot before system changes
 #
-# Stages: system = panelin5k-system.sh modules (reboot needed afterwards); receiver = cargo build --release --locked
-# + install; integration = desktop-integration.sh (service, menu, plugin, window rule); firewall = ufw rules on
+# Stages: system = panelin5k-system.sh modules (reboot needed afterwards; a snapper snapshot of / is taken first
+# where there is a "root" config); receiver = cargo build --release --locked (cargo, or an installed mise Rust)
+# + install (the binaries it replaces are kept in ~/.local/share/panelin5k/backup); integration = desktop-integration.sh (service, menu, plugin, window rule); firewall = ufw rules on
 # thunderbolt* only; hooks = update survival (pacman hook, background rebuild service, login check).
+# A receiver that was running is restarted (after asking) when its binaries or service unit changed.
 # State: $PANELIN5K_STATE_DIR/state.json (default /var/lib/panelin5k); written with sudo when needed.
 set -uo pipefail
 
@@ -34,6 +39,8 @@ SYS="$HERE/panelin5k-system.sh"
 . "$HERE/lib/models.sh"
 DRY=0; YES=0; BINDIR="$HOME/.local/bin"; WORKSPACE=9
 MODULES="$(model_modules)"; MODULES_SET=0; BINARY=""; PUBKEY="$HERE/panelin5k-release.pub"; ALLOW_UNSIGNED=0
+NO_SNAPSHOT=0; SNAPSHOT_DONE=0; CHANGED=0; CARGO=(cargo)
+BACKUP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/panelin5k/backup"
 STATE_DIR="${PANELIN5K_STATE_DIR:-/var/lib/panelin5k}"
 # Installed before the rename (oMarcLink): keep using its state until the old system pieces are replaced.
 [[ -z ${PANELIN5K_STATE_DIR:-} && ! -d /var/lib/panelin5k && -d /var/lib/omarclink ]] && STATE_DIR=/var/lib/omarclink
@@ -78,37 +85,99 @@ state_del() { ((DRY)) && return 0; [[ -f $STATE ]] || return 0; state_py del "$1
 stamp() { printf '{"at":"%s","kernel":"%s","version":"%s"}' "$(date -Is)" "$(uname -r)" "$(git -C "$LINUX/.." describe --always --dirty 2>/dev/null || echo unknown)"; }
 
 # ── stage 0: preflight ────────────────────────────────────────────────────────
+# Sets CARGO to a cargo that really runs: a shim on PATH without a toolchain (mise, rustup) does not count.
+# Without one, use a Rust that mise already has installed. Never downloads a toolchain.
+find_cargo() {
+    CARGO=(cargo)
+    command -v cargo >/dev/null && cargo --version >/dev/null 2>&1 && return 0
+    command -v mise >/dev/null || return 1
+    local v; v="$(mise ls --installed rust 2>/dev/null | awk '$1 == "rust" {print $2}' | sort -V | tail -1)"
+    [[ -n $v ]] || return 1
+    CARGO=(mise exec "rust@$v" -- cargo)
+    "${CARGO[@]}" --version >/dev/null 2>&1
+}
+# preflight [STAGE...] (default: all). Kernel series, disk space and Limine only matter to the system stage, so
+# they never block the stages that leave the kernel and boot setup alone.
 preflight() {
-    local rc=0 d
+    local rc=0 d stages=" ${*:-system receiver integration firewall hooks} " mods=",$MODULES,"
+    local sys=0 k5=0 build=0
+    [[ $stages == *" system "* ]] && sys=1
+    ((sys)) && [[ $mods == *,5k,* ]] && k5=1
+    [[ $stages == *" receiver "* && -z $BINARY ]] && ((!PACKAGED)) && build=1
     say "stage 0: preflight"
     model_supported && ok "$P5K_MODEL" || { bad "not an iMac18,3 or iMac19,1 (this installer targets those machines only)"; rc=1; }
-    [[ -r /etc/arch-release ]] && ok "Arch-based" || { bad "not Arch/Omarchy: see docs for the other-distro recipe"; rc=1; }
+    [[ -r ${PANELIN5K_ARCH_RELEASE:-/etc/arch-release} ]] && ok "Arch-based" || { bad "not Arch/Omarchy: see docs for the other-distro recipe"; rc=1; }
     [[ -d /usr/share/omarchy || -n ${OMARCHY_PATH:-} ]] && ok "Omarchy present" || note "Omarchy not found: desktop integration will skip its menu/plugin parts"
-    [[ -f /etc/default/limine || -f /boot/limine.conf ]] && ok "Limine" || { bad "Limine not found (boot modules need Limine + UKI)"; rc=1; }
-    local ks; ks="$(uname -r | cut -d. -f1-2)"
-    [[ " $(model_series) " == *" $ks "* ]] && ok "kernel series $ks supported by the 5K patch" || { bad "kernel series $ks is not verified for the 5K patch on this model"; rc=1; }
-    local free; free=$(df -Pk "$HOME" | awk 'NR==2{print int($4/1048576)}')
-    ((free >= 10)) && ok "disk: ${free} GB free in \$HOME (kernel source build needs about 8)" || { bad "only ${free} GB free in \$HOME; the 5K build needs about 8"; rc=1; }
-    for d in cargo gcc make git python3 curl; do command -v "$d" >/dev/null && ok "$d" || { bad "$d missing (sudo pacman -S --needed base-devel rust git python curl)"; rc=1; }; done
+    if ((sys)) && [[ $mods == *,boot,* || $mods == *,5k,* || $mods == *,igpu,* ]]; then
+        [[ -f ${PANELIN5K_LIMINE_DEFAULT:-/etc/default/limine} || -f /boot/limine.conf ]] && ok "Limine" || { bad "Limine not found (boot modules need Limine + UKI)"; rc=1; }
+    fi
+    if ((k5)); then
+        local ks; ks="$(uname -r | cut -d. -f1-2)"
+        [[ " $(model_series) " == *" $ks "* ]] && ok "kernel series $ks supported by the 5K patch" || { bad "kernel series $ks is not verified for the 5K patch on this model"; rc=1; }
+        local free; free=$(df -Pk "$HOME" | awk 'NR==2{print int($4/1048576)}')
+        ((free >= 10)) && ok "disk: ${free} GB free in \$HOME (kernel source build needs about 8)" || { bad "only ${free} GB free in \$HOME; the 5K build needs about 8"; rc=1; }
+    fi
+    local need=(python3)
+    ((sys || build)) && need+=(gcc make git)
+    ((sys)) || [[ -n $BINARY ]] && need+=(curl)
+    for d in "${need[@]}"; do command -v "$d" >/dev/null && ok "$d" || { bad "$d missing (sudo pacman -S --needed base-devel rust git python curl)"; rc=1; }; done
+    if ((build)); then
+        if find_cargo; then ok "cargo (${CARGO[*]})"
+        else bad "cargo missing (sudo pacman -S --needed rust; with mise: mise use -g rust@latest)"; rc=1; fi
+    fi
     getent hosts github.com >/dev/null 2>&1 && ok "network" || note "no network (needed for the kernel source, crates, the audio driver)"
     command -v ufw >/dev/null && ok "ufw" || note "no ufw: the firewall stage will be skipped"
+    ((rc && k5)) && note "the stages that leave the kernel alone do not need these: panelin5k-setup update"
     return $rc
+}
+
+# snapshot <why>: once per run, before the first change to the system, where snapper has a "root" config.
+snapshot() {
+    ((NO_SNAPSHOT || SNAPSHOT_DONE)) && return 0
+    local cfgs; cfgs="$(command -v snapper >/dev/null && snapper list-configs 2>/dev/null)"
+    grep -qE '^root([[:space:]]|$)' <<<"$cfgs" || { note "no snapper 'root' config: no snapshot taken"; return 0; }
+    ((DRY)) && { run as_root snapper -c root create --description "panelin5k: before $1"; SNAPSHOT_DONE=1; return 0; }
+    local n; n="$(as_root snapper -c root create --print-number --cleanup-algorithm number --description "panelin5k: before $1")" \
+        || { warn "snapshot failed: not changing the system (--no-snapshot goes on without one)"; return 1; }
+    SNAPSHOT_DONE=1; ok "snapshot $n of / taken"
+    state_set snapshot "{\"number\":${n:-0},\"at\":\"$(date -Is)\"}"
 }
 
 # ── stage 1: system modules ───────────────────────────────────────────────────
 st_system_install() {
     local m ms; IFS=, read -ra ms <<<"$MODULES"
-    say "stage 1: system prework (${ms[*]}); a reboot is needed afterwards"
+    local after="; a reboot is needed afterwards"; [[ ${ms[*]} == thunderbolt ]] && after=""
+    say "stage 1: system prework (${ms[*]})$after"
     local args=(); ((DRY)) && args+=(--dry-run); ((YES)) && args+=(--yes)
+    for m in "${ms[@]}"; do
+        "$SYS" current "$m" >/dev/null 2>&1 || { snapshot "system modules ${ms[*]}" || return 1; break; }
+    done
     for m in "${ms[@]}"; do
         "$SYS" apply "${args[@]}" "$m" || { warn "module $m failed; stopping. Fix it, then run: panelin5k-setup install system --modules $m"; return 1; }
         state_set "module_$m" "$(stamp)"
     done
-    ((DRY)) || note "reboot now, then run: panelin5k-setup verify"
+    ((DRY)) || [[ ${ms[*]} == thunderbolt ]] || note "reboot now, then run: panelin5k-setup verify"
 }
 st_system_remove() { local m; for m in "$@"; do "$SYS" remove $( ((DRY)) && echo --dry-run) $( ((YES)) && echo --yes) "$m" && state_del "module_$m"; done; }
 
 # ── stage 2: receiver ─────────────────────────────────────────────────────────
+# install_binaries FILE...: into BINDIR. A binary that is replaced by a different one is kept in BACKUP_DIR (one
+# generation; "remove receiver" deletes it). CHANGED=1 when anything differs.
+install_binaries() {
+    local f dst saved=0
+    run install -d "$BINDIR" || return 1
+    for f in "$@"; do
+        dst="$BINDIR/${f##*/}"
+        ((DRY)) || ! cmp -s "$f" "$dst" || continue
+        CHANGED=1
+        if [[ -f $dst ]]; then run install -Dm755 "$dst" "$BACKUP_DIR/${f##*/}" || return 1; saved=1; fi
+        run install -m755 "$f" "$dst" || return 1
+    done
+    if ((saved)); then
+        note "previous binaries kept in $BACKUP_DIR"
+        state_set backup "{\"dir\":\"$BACKUP_DIR\",\"at\":\"$(date -Is)\"}"
+    fi
+}
 # install a release tarball. Order of checks: download, sha256 against the .sha256 file, then the GPG signature of
 # that .sha256 file against the pinned public key. Anything missing is a refusal (except --allow-unsigned for tests).
 fetch() { # fetch <url-or-path> <dest>
@@ -131,8 +200,7 @@ st_receiver_from_binary() {
     tar -xzf "$w/$name" -C "$w" || { rm -rf "$w"; return 1; }
     local d; d="$(find "$w" -maxdepth 1 -type d -name 'panelin5k-receiver-*' | head -1)"
     [[ -x $d/bin/panelin5k-receiver ]] || { warn "tarball has no bin/panelin5k-receiver"; rm -rf "$w"; return 1; }
-    run install -d "$BINDIR"
-    run install -m755 "$d/bin/panelin5k-receiver" "$d/bin/panelin5k-ctl" "$d/bin/panelin5k-control" "$BINDIR/" || { rm -rf "$w"; return 1; }
+    install_binaries "$d/bin/panelin5k-receiver" "$d/bin/panelin5k-ctl" "$d/bin/panelin5k-control" || { rm -rf "$w"; return 1; }
     local v; v="$(cat "$d/VERSION" 2>/dev/null)"
     state_set receiver "$(stamp)"; rm -rf "$w"; say "receiver $v installed in $BINDIR from the release tarball"
 }
@@ -143,17 +211,19 @@ st_receiver_install() {
         command -v panelin5k-receiver >/dev/null || { warn "no source tree and no panelin5k-receiver on PATH"; return 1; }
         note "installed by the package ($BINDIR): nothing to build"; state_set receiver "$(stamp)"; return 0
     fi
-    local c
-    for c in receiver control; do
-        say "building linux/$c (cargo build --release --locked)"
-        run cargo build --release --locked --manifest-path "$LINUX/$c/Cargo.toml" || return 1
+    local c crates=(receiver control) bins=("$LINUX/receiver/target/release/panelin5k-receiver" "$LINUX/receiver/target/release/panelin5k-ctl" "$LINUX/control/target/release/panelin5k-control")
+    # The tray icon is optional: rebuild it only where it is already installed, so it does not stay old.
+    if [[ -x $BINDIR/panelin5k-tray && -f $LINUX/tray/Cargo.toml ]]; then crates+=(tray); bins+=("$LINUX/tray/target/release/panelin5k-tray"); fi
+    find_cargo || { warn "cargo missing (sudo pacman -S --needed rust; with mise: mise use -g rust@latest)"; return 1; }
+    for c in "${crates[@]}"; do
+        say "building linux/$c (${CARGO[*]} build --release --locked)"
+        run "${CARGO[@]}" build --release --locked --manifest-path "$LINUX/$c/Cargo.toml" || return 1
     done
-    run install -d "$BINDIR"
-    run install -m755 "$LINUX/receiver/target/release/panelin5k-receiver" "$LINUX/receiver/target/release/panelin5k-ctl" "$LINUX/control/target/release/panelin5k-control" "$BINDIR/" || return 1
+    install_binaries "${bins[@]}" || return 1
     state_set receiver "$(stamp)"
     say "receiver installed in $BINDIR"
 }
-st_receiver_remove() { [[ -f $LINUX/receiver/Cargo.toml ]] || { note "installed by the package: remove it with pacman -R panelin5k-receiver"; state_del receiver; return 0; }; run rm -f "$BINDIR/panelin5k-receiver" "$BINDIR/panelin5k-ctl" "$BINDIR/panelin5k-control"; state_del receiver; }
+st_receiver_remove() { [[ -f $LINUX/receiver/Cargo.toml ]] || { note "installed by the package: remove it with pacman -R panelin5k-receiver"; state_del receiver; return 0; }; run rm -f "$BINDIR/panelin5k-receiver" "$BINDIR/panelin5k-ctl" "$BINDIR/panelin5k-control" "$BINDIR/panelin5k-tray"; run rm -f "$BACKUP_DIR"/panelin5k-{receiver,ctl,control,tray}; state_del backup; state_del receiver; }
 
 # ── stage 3: integration ──────────────────────────────────────────────────────
 omarchy_env() { # commands that talk to the running Omarchy session need these (also over SSH)
@@ -163,8 +233,20 @@ omarchy_env() { # commands that talk to the running Omarchy session need these (
 st_integration_install() {
     say "stage 3: service, menu, bar plugin, window rule (workspace $WORKSPACE)"
     omarchy_env
-    run "$HERE/desktop-integration.sh" install --bindir "$BINDIR" --workspace "$WORKSPACE" --system-sh "$SYS" --enable $( ((DRY)) && echo --dry-run) || return 1
+    local unit="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/panelin5k-receiver.service" before
+    before="$(cksum "$unit" 2>/dev/null)"
+    # Not through run(): with --dry-run the script itself prints what it would change.
+    "$HERE/desktop-integration.sh" install --bindir "$BINDIR" --workspace "$WORKSPACE" --system-sh "$SYS" --enable $( ((DRY)) && echo --dry-run) || return 1
+    [[ $(cksum "$unit" 2>/dev/null) == "$before" ]] || CHANGED=1
     state_set integration "$(stamp)"
+}
+receiver_active() { systemctl --user is-active -q panelin5k-receiver.service 2>/dev/null; }
+restart_receiver() { # "enable --now" does not restart a running service: an update has to
+    confirm "Restart the running receiver now? (the picture drops for a moment)" \
+        || { note "restart it later: systemctl --user restart panelin5k-receiver.service"; return 0; }
+    run systemctl --user daemon-reload
+    run systemctl --user restart panelin5k-receiver.service || { warn "the receiver did not restart (journalctl --user -u panelin5k-receiver)"; return 1; }
+    run systemctl --user try-restart panelin5k-tray.service
 }
 st_integration_remove() { omarchy_env; run "$HERE/desktop-integration.sh" uninstall $( ((DRY)) && echo --dry-run); state_del integration; }
 
@@ -326,30 +408,41 @@ status() {
 }
 
 # ── driver ────────────────────────────────────────────────────────────────────
-usage() { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 cmd="${1:-}"; shift || true
 items=()
 while (($#)); do case $1 in
     --yes|-y) YES=1 ;; --dry-run) DRY=1 ;;
     --modules) MODULES="${2:?}"; MODULES_SET=1; shift ;; --bindir) BINDIR="${2:?}"; shift ;; --workspace) WORKSPACE="${2:?}"; shift ;;
-    --binary) BINARY="${2:?}"; shift ;; --pubkey) PUBKEY="${2:?}"; shift ;; --allow-unsigned) ALLOW_UNSIGNED=1 ;;
+    --no-snapshot) NO_SNAPSHOT=1 ;; --binary) BINARY="${2:?}"; shift ;; --pubkey) PUBKEY="${2:?}"; shift ;; --allow-unsigned) ALLOW_UNSIGNED=1 ;;
     -h|--help) usage ;; -*) warn "unknown option $1"; usage ;; *) items+=("$1") ;;
 esac; shift; done
 
 case $cmd in
-    preflight) preflight ;;
+    preflight) preflight "${items[@]}" ;;
     status) status ;;
     verify) verify ;;
     repair) repair ;;
     check) check ;;
     hook-post) hook_post ;;
-    install)
-        preflight || { warn "preflight failed: nothing was changed"; exit 1; }
+    install|update)
+        if [[ $cmd == update ]]; then
+            ((${#items[@]})) && { warn "update takes no stages (use: install STAGE...)"; usage; }
+            MODULES=thunderbolt   # the one system module that touches neither the kernel nor the boot setup
+            items=(system receiver integration firewall); state_file_has hooks && items+=(hooks)
+        fi
         ((${#items[@]})) || items=(system receiver integration firewall hooks)
         for s in "${items[@]}"; do
-            case $s in system|receiver|integration|firewall|hooks) "st_${s}_install" || { warn "stage $s failed; stopping"; exit 1; } ;; *) warn "unknown stage $s"; usage ;; esac
+            case $s in system|receiver|integration|firewall|hooks) ;; *) warn "unknown stage $s"; usage ;; esac
         done
-        say "done. Reboot if the system stage ran, then: panelin5k-setup verify" ;;
+        preflight "${items[@]}" || { warn "preflight failed: nothing was changed"; exit 1; }
+        WAS_ACTIVE=0; receiver_active && WAS_ACTIVE=1
+        for s in "${items[@]}"; do
+            "st_${s}_install" || { warn "stage $s failed; stopping"; ((WAS_ACTIVE && CHANGED)) && note "the receiver still runs the old version: systemctl --user restart panelin5k-receiver.service"; exit 1; }
+        done
+        if ((WAS_ACTIVE && CHANGED)); then restart_receiver || exit 1; fi
+        if [[ $cmd == update ]]; then say "done. Check with: panelin5k-setup status"
+        else say "done. Reboot if the system stage ran, then: panelin5k-setup verify"; fi ;;
     remove)
         ((${#items[@]})) || usage
         [[ ${items[*]} == all ]] && items=(hooks integration firewall receiver audio thunderbolt igpu 5k boot)

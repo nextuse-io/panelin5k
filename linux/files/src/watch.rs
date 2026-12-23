@@ -2,7 +2,7 @@
 //! The polling watcher: scans the drop folder, queues new and changed files,
 //! and pushes them over one outbound files connection per round.
 use super::conn::Conn;
-use super::send::push_one;
+use super::send::{push_one, PushError};
 use super::{stat_key, Creds, Events, Ledger};
 use panelin5k_protocol::channel::{ChannelHello, ChannelKind};
 use panelin5k_protocol::crypto::files_token;
@@ -27,6 +27,7 @@ pub fn scan(root: &Path) -> Vec<String> {
             let child_rel = rel.join(&name);
             let name_str = child_rel.to_string_lossy().replace('\\', "/");
             if name.starts_with('.') && name.ends_with(".panelin5k-partial") { continue; }
+            if super::is_junk(&name) { continue; }
             let Ok(ft) = c.file_type() else { continue };
             if ft.is_symlink() { continue; }
             if ft.is_dir() {
@@ -107,8 +108,16 @@ pub fn run(root: &Path, seed: HashMap<std::path::PathBuf, (u64, u64)>, link: Arc
                         Err(e) => {
                             log::warn!("files: sending {rel}: {e}");
                             (events)(super::Event::Failed { path: root.join(rel), msg: e.to_string() });
-                            ledger.remove(&std::path::PathBuf::from(rel)); // retry next round
-                            break;
+                            match e {
+                                // Only this file: the others still go across. It is tried again next round, or when
+                                // it changes if the peer would refuse the same offer again.
+                                PushError::File { retry, .. } => { if retry { ledger.remove(Path::new(rel)); } }
+                                // The connection is gone: this file and everything still queued goes next round.
+                                PushError::Conn(_) => {
+                                    for (rest, _) in &queued[i..] { ledger.remove(Path::new(rest)); }
+                                    break;
+                                }
+                            }
                         }
                     }
                 }
@@ -136,7 +145,7 @@ fn outbound(creds: &Creds) -> std::io::Result<TcpStream> {
                 socket2::Type::STREAM,
                 Some(socket2::Protocol::TCP),
             )?;
-            sock.bind_device(Some(iface.as_bytes()))?;
+            super::sys::bind_iface(&sock, iface)?;
             sock.set_nonblocking(false)?;
             sock.connect(&peer.into())?;
             let s: TcpStream = sock.into();
@@ -160,8 +169,7 @@ fn with_scope(creds: &Creds) -> Option<std::net::SocketAddr> {
     let mut peer = creds.peer;
     if let (std::net::SocketAddr::V6(a), Some(iface)) = (&peer, &creds.iface) {
         if a.scope_id() == 0 {
-            let idx = unsafe { libc::if_nametoindex(std::ffi::CString::new(iface.as_str()).ok()?.as_ptr()) };
-            if idx == 0 { return None; }
+            let idx = super::sys::if_index(iface)?;
             peer = std::net::SocketAddr::V6(std::net::SocketAddrV6::new(*a.ip(), a.port(), a.flowinfo(), idx));
         }
     }

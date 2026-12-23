@@ -70,6 +70,8 @@ impl RectPlanner {
 
     pub fn tile_count(&self) -> usize { self.tiles_x * self.tiles_y }
     pub fn has_lossy_tiles(&self) -> bool { self.lossy.iter().any(|&b| b) }
+    /// The receiver still shows tile `i` lossy (NV12) and it has not been refined.
+    pub fn is_lossy(&self, i: usize) -> bool { self.lossy[i] }
 
     /// Marks tiles intersecting pixel rectangles (compositor damage).
     pub fn candidates(&self, rects: &[(i32, i32, i32, i32)]) -> Vec<bool> {

@@ -3,7 +3,7 @@
 Copy everything in the block below into your coding agent (Claude Code, Copilot, Codex, ...) with this repository checked out. Replace the two `<...>` placeholders.
 
 ````text
-You are extending Panelin5K ("Panel Link 5K"): a source-available system that turns a 27" 5K iMac (tested: 2017 iMac18,3
+You are extending Panelin5K ("Panel Link 5K"): an open-source (GPL-3.0) system that turns a 27" 5K iMac (tested: 2017 iMac18,3
 and 2019 iMac19,1; 5120x2880 @ 60 Hz) into an external display over a Thunderbolt network link. A SENDER captures the
 screen of the working machine; a RECEIVER runs on the iMac and presents it. They meet only at a wire
 protocol. Your job: implement a new <sender | receiver> for <target OS / distro / hardware>.
@@ -17,7 +17,7 @@ READ FIRST, in this order, before writing code:
                                   golden vectors (every implementation must pass all of them)
 5. docs/other-distros.md, docs/KERNEL-UPDATE.md, docs/macos-receiver.md, docs/install/*
 6. The closest existing implementation to copy the shape of:
-   - sender:   macos/sender/ (Swift), linux/sender/ (Rust)
+   - sender:   macos/sender/ (Swift), linux/sender/ (Rust), windows/ (Rust; read windows/CLAUDE.md)
    - receiver: linux/receiver/ (Rust, KMS/Wayland/EGL), macos/receiver/ (Swift, Metal)
    - mocks:    linux/tools/mock-sender, macos/tools/mock-receiver
 7. CLAUDE.md, CONTRIBUTING.md     working rules and quality bar
@@ -36,7 +36,7 @@ RULES
   protocol/c/panelin5k_proto.h and protocol/gen_vectors.py together, regenerate protocol/vectors/ and
   bump PL_PROTO_VERSION if the change is incompatible.
 - Keep wire magics (PLCHAN01, PLFR, PLAU) and KDF labels unchanged.
-- Put new code in its own directory (e.g. windows/sender, linux/distro/<name>); do not edit other
+- Put new code in its own directory (e.g. linux/distro/<name>; `windows/`, `macos/` and `linux/` exist already); do not edit other
   platforms' code. If you need something from them, open an issue.
 - Never commit compiled kernel modules or binaries. The 5K kernel patches are GPL-2.0, source only.
 - Copy no code from other projects without attribution in THIRD_PARTY_NOTICES.md and a compatible licence.

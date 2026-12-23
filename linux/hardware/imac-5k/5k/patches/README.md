@@ -53,5 +53,5 @@ The `7.3-cachyos/` set re-based on `linux-omarchy` 7.3.6 (kernel.org plus Omarch
 | `imac5k-stitch-layer-7.3.patch` | Two hunks in `amdgpu_dm_commit_planes()` (peer cursor disable, peer plane flip) re-placed around Omarchy's display patches |
 | the other three | Identical files |
 
-It needs Omarchy's patches underneath: on plain kernel.org 7.3.6 the stitch layer does not apply, so the build of a plain Arch 7.3 kernel stops without installing anything, and `check-kernel-support.sh` (kernel.org source) reports a failure for this set. Checked on an iMac19,1, `linux-omarchy` 7.3.6-15: builds, headers and vermagic match, stitched 5120×2880@60. All five patches also apply to the 7.3.6-17 source (not built). Not tested on an iMac18,3.
+It needs Omarchy's patches underneath: on plain kernel.org 7.3.6 the stitch layer does not apply, so the build of a plain Arch 7.3 kernel stops without installing anything, and `check-kernel-support.sh` (kernel.org source) reports a failure for this set. Checked on an iMac19,1, `linux-omarchy` 7.3.6-15: builds, headers and vermagic match, stitched 5120×2880@60. All five patches also apply to the 7.3.6-17 source (not built). Also checked on an iMac18,3 with 7.3.10-5 (builds, works on the panel).
 

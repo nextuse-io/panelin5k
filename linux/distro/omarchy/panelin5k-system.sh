@@ -6,6 +6,7 @@
 #   panelin5k-system.sh apply  [--dry-run] [--yes] <boot|5k|igpu|audio|thunderbolt|all>...
 #   panelin5k-system.sh remove [--dry-run] [--yes] <boot|5k|igpu|audio|thunderbolt|all>...
 #   panelin5k-system.sh preflight        read-only checks
+#   panelin5k-system.sh current MODULE   exit 0 if applying it would change nothing (only thunderbolt can tell)
 #
 # Modules (vendored and corrected from omarchy-imac18-3, MIT; see THIRD_PARTY_NOTICES.md):
 #   boot   remove shadowing limine.conf copies, keep the EFI fallback sane, install a post.d hook
@@ -310,22 +311,44 @@ audio_remove() {
 
 # ── module: thunderbolt ────────────────────────────────────────────────
 # Mac-to-iMac links are host-to-host (XDomain): bolt needs no authorisation for them, only thunderbolt_net.
-TB_CONF=/etc/modules-load.d/panelin5k-thunderbolt.conf
+# A udev rule raises the MTU of every thunderbolt* interface to 60000 when it appears: with the default 1500
+# a 60 fps full 5K stream stalls (pipe 20-40 ms instead of 10). The interface is created anew on every
+# reconnect, so a one-off `ip link set` does not last. The peer's TCP MSS still applies (a Mac at 1500 is fine).
+TB_CONF="${PANELIN5K_TB_CONF:-/etc/modules-load.d/panelin5k-thunderbolt.conf}"   # overrides: tests only
+TB_MTU_RULE="${PANELIN5K_TB_MTU_RULE:-/etc/udev/rules.d/70-panelin5k-thunderbolt-mtu.rules}"
+TB_SYS_NET="${PANELIN5K_SYS_NET:-/sys/class/net}"
+TB_MTU=60000
+TB_RULE_LINE="ACTION==\"add\", SUBSYSTEM==\"net\", KERNEL==\"thunderbolt*\", RUN+=\"/usr/bin/ip link set dev %k mtu $TB_MTU\""
+thunderbolt_current() { # both files as we write them, module loaded, every present interface at TB_MTU
+    [[ $(cat "$TB_CONF" 2>/dev/null) == thunderbolt_net && $(cat "$TB_MTU_RULE" 2>/dev/null) == "$TB_RULE_LINE" ]] || return 1
+    [[ $'\n'$(lsmod 2>/dev/null) == *$'\n'thunderbolt_net* ]] || return 1
+    local i; for i in "$TB_SYS_NET"/thunderbolt*; do
+        [[ ! -e $i ]] || [[ $(cat "$i/mtu" 2>/dev/null) == "$TB_MTU" ]] || return 1
+    done
+}
 thunderbolt_state() {
-    local conf=no mod=no iface=no
+    local conf=no mod=no iface=no mtu=no
     [[ -f $TB_CONF ]] && conf=yes
+    [[ -f $TB_MTU_RULE ]] && mtu=yes
     lsmod | grep -q '^thunderbolt_net' && mod=yes
     ls /sys/class/net 2>/dev/null | grep -q '^thunderbolt' && iface=yes
-    if [[ $conf == yes ]]; then echo "applied (loaded at boot; module now: $mod, interface now: $iface)"
-    elif [[ $mod == yes ]]; then echo "partial (module loaded now, not forced at boot; interface: $iface)"
+    if [[ $conf == yes && $mtu == yes ]]; then echo "applied (loaded at boot, MTU $TB_MTU rule; module now: $mod, interface now: $iface)"
+    elif [[ $conf == yes || $mtu == yes || $mod == yes ]]; then echo "partial (boot load: $conf, MTU rule: $mtu, module now: $mod, interface: $iface)"
     else echo not-applied; fi
 }
 thunderbolt_apply() {
+    thunderbolt_current && { say "thunderbolt: already in place (boot load, MTU $TB_MTU rule): nothing to change"; return 0; }
     run sudo install -Dm644 /dev/stdin "$TB_CONF" <<<"thunderbolt_net"
+    run sudo install -Dm644 /dev/stdin "$TB_MTU_RULE" <<<"$TB_RULE_LINE"
+    run sudo udevadm control --reload
     run sudo modprobe thunderbolt_net
-    say "thunderbolt: thunderbolt_net loads at every boot"
+    local i; for i in "$TB_SYS_NET"/thunderbolt*; do [[ -e $i ]] && run sudo ip link set dev "${i##*/}" mtu "$TB_MTU"; done
+    say "thunderbolt: thunderbolt_net loads at every boot; thunderbolt* interfaces get MTU $TB_MTU"
 }
-thunderbolt_remove() { run sudo rm -f "$TB_CONF"; say "thunderbolt: boot-time load removed"; }
+thunderbolt_remove() {
+    run sudo rm -f "$TB_CONF" "$TB_MTU_RULE"; run sudo udevadm control --reload
+    say "thunderbolt: boot-time load and MTU rule removed (the MTU returns to 1500 at the next reconnect)"
+}
 
 # ── preflight (read-only) ──────────────────────────────────────────────
 preflight() {
@@ -348,13 +371,14 @@ status() {
 }
 
 # ── driver ────────────────────────────────────────────────────────────────────
-usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 cmd="${1:-}"; shift || true
 mods=()
 for a in "$@"; do case $a in --dry-run) DRY=1 ;; --yes|-y) YES=1 ;; boot|5k|igpu|audio|thunderbolt) mods+=("$a") ;; all) mods+=(boot 5k igpu audio thunderbolt) ;; *) usage ;; esac; done
 case $cmd in
     status) status ;;
     preflight) preflight ;;
+    current) [[ ${mods[*]} == thunderbolt ]] && thunderbolt_current ;;
     apply|remove)
         ((${#mods[@]})) || usage
         is_imac || { warn "this is not an iMac18,3 or iMac19,1; refusing"; exit 1; }

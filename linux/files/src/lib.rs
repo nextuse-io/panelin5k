@@ -13,9 +13,11 @@
 //! [`Creds::peer`].
 
 pub mod conn;
+pub mod memory;
 pub mod recv;
 pub mod send;
 pub mod side;
+pub mod sys;
 pub mod watch;
 
 use panelin5k_protocol::channel::{ChannelHello, ChannelKind, CHANNEL_HELLO_LEN};
@@ -54,6 +56,9 @@ pub enum Event {
     Sent { path: PathBuf },
     /// A transfer failed; the file stays queued for the next round.
     Failed { path: PathBuf, msg: String },
+    /// A transfer is under way (a few times a second): `done` of `total` bytes of `path`;
+    /// `incoming` is true for a file from the peer. The end is `Sent` / `Received` / `Failed`.
+    Progress { path: PathBuf, done: u64, total: u64, incoming: bool },
 }
 
 pub type Events = Arc<dyn Fn(Event) + Send + Sync>;
@@ -145,8 +150,24 @@ impl Node {
         if let Some(w) = self.watcher.lock().unwrap().take() { let _ = w.join(); }
     }
 
+    /// Files exchanged so far in this node's life (received and sent), with the version exchanged: what a host
+    /// saves with [`memory::save`] so the next session does not offer them again.
+    pub fn exchanged(&self) -> HashMap<PathBuf, (u64, u64)> {
+        let mut m = self.sent.lock().unwrap().clone();
+        m.extend(self.arrivals.lock().unwrap().iter().map(|(p, k)| (p.clone(), *k)));
+        m
+    }
+
     /// Folder shown in status and opened by the panels.
     pub fn root(&self) -> &Path { &self.root }
+}
+
+/// OS and editor bookkeeping files that never belong in an exchange (either direction): Windows folder settings and
+/// thumbnail caches, macOS Finder and resource-fork files, Office lock files, temporary files.
+pub fn is_junk(rel: &str) -> bool {
+    let name = rel.rsplit(['/', '\\']).next().unwrap_or(rel).to_ascii_lowercase();
+    matches!(name.as_str(), "desktop.ini" | "thumbs.db" | ".ds_store" | ".localized")
+        || name.starts_with("._") || name.starts_with("~$") || name.ends_with(".tmp")
 }
 
 /// Namespace of a received/sent file for the ledger.

@@ -21,9 +21,13 @@ Vendored from omarchy-imac18-3 (MIT, see `../../../THIRD_PARTY_NOTICES.md`) unde
 
 Tests for the cmdline helper: `bash lib/test-limine-cmdline.sh`. The boot-affecting paths have only been dry-run on the iMac; the first real run is `apply igpu`.
 
+## `panelin5k-setup`
+
+The one-command installer around these parts (stages, `update`, `verify`, `remove`): `docs/install/receiver-omarchy.md`. Test: `bash ../../tools/test-omarchy-setup.sh` (sandbox with fake `sudo`, `snapper`, `systemctl`, `cargo`; no root).
+
 ## Desktop integration
 
-`desktop-integration.sh install|uninstall|status` adds the receiver's control panels to the user's desktop as clearly marked blocks (`>>> panelin5k` … `<<< panelin5k`) and files, from `desktop/` (Omarchy) and `../../receiver/dist/` (distro-neutral); `uninstall` removes exactly those (first-install backups stay as `*.panelin5k-backup`). No sudo. Each part is skipped when its target is not there:
+`desktop-integration.sh install|uninstall|status` adds the receiver's control panels to the user's desktop as clearly marked blocks (`>>> panelin5k` … `<<< panelin5k`) and files, from `desktop/` (Omarchy) and `../../receiver/dist/` (distro-neutral); `uninstall` removes exactly those (first-install backups stay as `*.panelin5k-backup`). No sudo. An install that changes the window rule keeps the old `panelin5k.lua` in `~/.local/share/panelin5k/backup/` and runs `hyprctl reload`. Each part is skipped when its target is not there:
 
 | Part | Target |
 |---|---|
@@ -34,4 +38,4 @@ Tests for the cmdline helper: `bash lib/test-limine-cmdline.sh`. The boot-affect
 | plugin | the Omarchy shell bar widget `panelin5k.control` in `~/.config/omarchy/plugins/`, then `omarchy plugin enable panelin5k.control --section right` |
 | waybar | a `custom/panelin5k` block + `modules-right` entry in `~/.config/waybar/config(.jsonc)` and a CSS block in `style.css` |
 
-Test it against a copy: `--config-home /tmp/x/config --data-home /tmp/x/data` (no systemctl / omarchy-shell calls then). `--bindir` (default `~/.local/bin`) is where the binaries are expected.
+Test it against a copy: `--config-home /tmp/x/config --data-home /tmp/x/data` (no systemctl / hyprctl / omarchy-shell calls then). `--bindir` (default `~/.local/bin`) is where the binaries are expected.

@@ -66,13 +66,14 @@
     <tr><td>Receiver</td><td>Linux on iMac18,3 (CachyOS)</td><td>working</td></tr>
     <tr><td>Receiver</td><td>Linux on iMac19,1 (CachyOS)</td><td>working</td></tr>
     <tr><td>Receiver</td><td>macOS 13+ on iMac18,3 and iMac19,1</td><td>working</td></tr>
-    <tr><td>Windows, other distros</td><td>—</td><td>wanted — see below</td></tr>
+    <tr><td>Windows 11 sender</td><td>build it yourself</td><td>built, not yet verified over a Thunderbolt cable: <a href="https://github.com/nextuse-io/panelin5k/blob/main/docs/install/sender-windows.md">guide</a></td></tr>
+    <tr><td>Other distros</td><td>—</td><td>wanted — see below</td></tr>
   </table>
 </section>
 
 <section id="extend">
   <h2>Extendability</h2>
-  <p>Want a Windows sender, a Fedora or Ubuntu receiver, or support for another panel? The repository is written so an AI coding agent (or a human) can add it without touching the other platforms.</p>
+  <p>Want a Fedora or Ubuntu receiver, or support for another panel? The repository is written so an AI coding agent (or a human) can add it without touching the other platforms.</p>
   <ol>
     <li>Check out the repository and give your agent the prompt in <a href="https://github.com/nextuse-io/panelin5k/blob/main/docs/AGENT-PROMPT.md"><code>docs/AGENT-PROMPT.md</code></a>.</li>
     <li>It reads the architecture (<code>docs/ARCHITECTURE.md</code>), the wire contract (<code>PROTOCOL.md</code>) and the C header and golden vectors in <code>protocol/</code>.</li>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!--
+  Manifest for the INSTALLED, SIGNED Panelin5K.exe (installer phase). Not embedded in development builds: with
+  uiAccess="true" Windows refuses to start the program unless it is signed with a trusted certificate AND sits in a
+  secure location (under C:\Program Files or C:\Windows\System32). Embed it only in the release build that goes
+  into the MSI (mt.exe -manifest panelin5k.uiaccess.manifest -outputresource:Panelin5K.exe;#1, then sign).
+
+  What it buys: input injected for the iMac's keyboard and mouse also reaches windows of programs that run as
+  administrator (UIPI). It does not reach the secure desktop (UAC prompt, Ctrl+Alt+Del, lock screen).
+  See the "uiAccess" note in windows/README.md.
+-->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <assemblyIdentity type="win32" name="io.panelin5k.Panelin5K" version="1.0.0.0"/>
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+    <security>
+      <requestedPrivileges>
+        <requestedExecutionLevel level="asInvoker" uiAccess="true"/>
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/> <!-- Windows 10 and 11 -->
+    </application>
+  </compatibility>
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
+    </windowsSettings>
+  </application>
+</assembly>

@@ -63,6 +63,9 @@ pub struct CapturedFrame {
     /// When the capture thread saw `ready`, and when the stream loop took the frame up (sender clock).
     pub ready_ns: u64,
     pub seen_ns: u64,
+    /// The capture also made a finished full-frame NV12 plane for this buffer (`CaptureHandle::plane`) and did not read the
+    /// BGRA pixels of the changed tiles back: `damage` is then exact enough to skip the CPU tile diff. Always false here.
+    pub nv12: bool,
 }
 
 /// Stops the capture thread and waits until its Wayland objects are destroyed. Drop it (or call `shutdown`)
@@ -98,6 +101,16 @@ pub struct CaptureHandle {
     pub dmabuf: bool,
     /// The dma-bufs are Intel X-tiled: read them through `convert::Image { xtiled: true }`.
     pub xtiled: bool,
+}
+
+impl CaptureHandle {
+    /// The NV12 plane of buffer `buf` (Y, then interleaved CbCr, rows `w` bytes long), if the capture converted it itself.
+    pub fn plane(&self, _buf: usize) -> Option<&[u8]> { None }
+    /// A capture that skips reading BGRA pixels back (frames flagged `nv12`) makes them up on request: called before the
+    /// frame loop reads the BGRA pixels of `rects` from buffer `buf`. Here every pixel is always there.
+    pub fn prepare_bgra(&self, _buf: usize, _rects: &[Rect]) {}
+    /// True when `prepare_bgra` can leave pixels out until asked: the frame loop then re-sends lossy tiles whose pixels it cannot compare.
+    pub fn lazy_bgra(&self) -> bool { false }
 }
 
 #[derive(Default)]
@@ -526,6 +539,6 @@ fn capture_loop(q: &mut EventQueue<State>, st: &mut State, qh: &QueueHandle<Stat
                 if v.len() > 64 { *o = None; } // too fragmented: copy it all next time
             }
         }
-        frames.send(Ok(CapturedFrame { buf: i, damage, ts_ns: st.present_ns.unwrap_or_else(now_ns), ready_ns: now_ns(), seen_ns: 0 }))?;
+        frames.send(Ok(CapturedFrame { buf: i, damage, ts_ns: st.present_ns.unwrap_or_else(now_ns), ready_ns: now_ns(), seen_ns: 0, nv12: false }))?;
     }
 }

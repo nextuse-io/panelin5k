@@ -1,0 +1,80 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Panelin5K flyout: Windows 11 look. Colours follow the system theme (html[data-theme]); with Mica behind the
+   window (html[data-backdrop="mica"]) the page is mostly transparent, without it the page is opaque. */
+:root {
+  --fg: #1b1b1b; --fg2: #5d5d5d; --accent: #005fb8; --accent-fg: #fff;
+  --card: rgba(255,255,255,.62); --card-hover: rgba(255,255,255,.8); --stroke: rgba(0,0,0,.09);
+  --solid: #f3f3f3; --tint: rgba(243,243,243,.85);
+  --ok: #0f7b0f; --warn: #9d5d00; --bad: #c42b1c; --info: #005fb8;
+  --radius: 8px;
+  font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+}
+html[data-theme="dark"] {
+  --fg: #ffffff; --fg2: #d1d1d1; --accent: #60cdff; --accent-fg: #003a5c;
+  --card: rgba(255,255,255,.07); --card-hover: rgba(255,255,255,.11); --stroke: rgba(255,255,255,.1);
+  --solid: #202020; --tint: rgba(32,32,32,.92);
+  --ok: #6ccb5f; --warn: #fce100; --bad: #ff99a4; --info: #60cdff;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: transparent; color: var(--fg); overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default; }
+html[data-backdrop="solid"] body { background: var(--solid); }
+html[data-backdrop="mica"] body { background: var(--tint); }
+#app { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.head { display: flex; align-items: center; justify-content: space-between; }
+.app-title { font-size: 15px; font-weight: 600; }
+.status { display: flex; align-items: center; gap: 5px; }
+.col { display: flex; flex-direction: column; gap: 6px; }
+.icon { flex: none; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fg2); display: inline-block; flex: none; }
+.dot.connected { background: var(--ok); } .dot.searching, .dot.connecting { background: var(--warn); }
+.dot.files { background: var(--info); } .dot.error { background: var(--bad); } .dot.off { background: var(--fg2); }
+@keyframes pulse { 50% { opacity: .35; } }
+section { display: flex; flex-direction: column; gap: 6px; }
+section[hidden], [hidden] { display: none !important; }
+.label { font-size: 12px; color: var(--fg2); font-weight: 600; }
+.row { display: flex; align-items: center; gap: 8px; }
+.row.between { justify-content: space-between; }
+.muted { color: var(--fg2); } .small { font-size: 12px; } .err { color: var(--bad); } .warn { color: var(--warn); }
+.wrap { white-space: normal; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.card { background: var(--card); border: 1px solid var(--stroke); border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.card .name { font-weight: 600; } .grow { flex: 1; min-width: 0; }
+.badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--stroke); color: var(--fg2); }
+.badge.ok { color: var(--ok); } .badge.warn { color: var(--warn); }
+button { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--stroke); border-radius: 4px; padding: 4px 12px; min-height: 28px; cursor: default; }
+button:hover { background: var(--card-hover); } button:active { opacity: .8; } button:disabled { opacity: .45; }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+button.primary:hover { filter: brightness(1.08); }
+button.link { background: none; border: none; padding: 0 2px; min-height: 0; color: var(--accent); text-decoration: underline; cursor: pointer; }
+button.small { padding: 2px 8px; min-height: 24px; font-size: 12px; }
+input[type=text] { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--stroke); border-bottom-color: var(--fg2); border-radius: 4px; padding: 4px 8px; min-height: 28px; user-select: text; -webkit-user-select: text; }
+input[type=text]:focus { outline: none; border-bottom: 2px solid var(--accent); }
+input.code { letter-spacing: .4em; font-size: 18px; width: 9em; text-align: center; font-variant-numeric: tabular-nums; }
+/* Windows 11 switch */
+.switch { display: block; position: relative; width: 40px; height: 20px; flex: none; }
+.switch input { opacity: 0; position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; z-index: 1; }
+.switch i { position: absolute; inset: 0; border-radius: 10px; border: 1px solid var(--fg2); background: transparent; transition: background .12s; }
+.switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--fg2); transition: transform .12s, background .12s; }
+.switch input:checked + i { background: var(--accent); border-color: var(--accent); }
+.switch input:checked + i::after { transform: translateX(20px); background: var(--accent-fg); }
+.switch input:disabled + i { opacity: .45; }
+.toast { position: fixed; left: 14px; right: 14px; bottom: 10px; background: var(--solid); border: 1px solid var(--stroke); border-radius: var(--radius); padding: 8px 10px; box-shadow: 0 4px 16px rgba(0,0,0,.25); z-index: 5; }
+hr { border: none; border-top: 1px solid var(--stroke); margin: 2px 0; width: 100%; }
+/* Slots for later phases stay invisible until a section fills them. */
+section.slot:empty { display: none; }
+
+/* Checkboxes (the macOS panel uses checkboxes, not switches) */
+.check { display: flex; align-items: center; gap: 8px; }
+.check input { margin: 0; width: 16px; height: 16px; accent-color: var(--accent); flex: none; }
+.ok { color: var(--ok); }
+/* Footer tiles and the donation note */
+.tiles { display: flex; gap: 4px; }
+.tile-slot { display: contents; }
+.tile { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: none; color: var(--fg2); padding: 6px 0; font-size: 11px; border-radius: 6px; }
+.tile:hover { background: var(--card-hover); color: var(--fg); }
+.donate { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--stroke); color: var(--accent); font-size: 12px; line-height: 1.4; user-select: text; -webkit-user-select: text; }
+.donate a { color: var(--accent); text-decoration: underline; cursor: pointer; width: fit-content; }
+.donate .icon { margin-top: 1px; }
+details > summary { list-style: none; } details > summary::-webkit-details-marker { display: none; }
+details > summary::before { content: "›"; display: inline-block; width: 14px; transition: transform .12s; }
+details[open] > summary::before { transform: rotate(90deg); }

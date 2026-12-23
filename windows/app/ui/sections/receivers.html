@@ -1,0 +1,14 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<style>
+  #sec-receivers .rrow { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 8px; background: var(--card); border: 1px solid var(--stroke); }
+  #sec-receivers .rrow .icon { color: var(--fg2); flex: none; }
+  #sec-receivers .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--stroke); border-top-color: var(--accent); animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+<section id="sec-receivers">
+  <div class="row between"><div class="label">Receivers</div><span id="rcv-scan" class="spin" hidden></span></div>
+  <div id="rcv-auto-slot"></div>
+  <div id="rcv-note" class="small warn wrap" hidden></div>
+  <div id="rcv-empty" class="small muted wrap" hidden>No iMac found. Connect the Thunderbolt cable and start the receiver.</div>
+  <div id="rcv-list" style="display:flex;flex-direction:column;gap:6px"></div>
+</section>

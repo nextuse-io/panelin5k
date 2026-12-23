@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Panelin5K Setup</title>
+<style>
+  :root { --bg: #f3f3f3; --card: #fbfbfb; --fg: #1b1b1b; --fg2: #5d5d5d; --stroke: #e0e0e0; --accent: #0067c0; --accent-fg: #fff; --ok: #0f7b0f; --bad: #c42b1c; --warn: #9d5d00; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #202020; --card: #2b2b2b; --fg: #fff; --fg2: #c5c5c5; --stroke: #3d3d3d; --accent: #4cc2ff; --accent-fg: #000; --ok: #6ccb5f; --bad: #ff99a4; --warn: #fce100; } }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--fg); display: flex; flex-direction: column; user-select: none; }
+  main { flex: 1; overflow: auto; padding: 28px 32px 8px; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font: 600 24px/1.2 "Segoe UI Variable Display", "Segoe UI", sans-serif; margin: 0; }
+  p { margin: 0; color: var(--fg2); }
+  .card { background: var(--card); border: 1px solid var(--stroke); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  label { display: flex; gap: 10px; align-items: center; color: var(--fg); }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+  details summary { cursor: pointer; color: var(--accent); }
+  pre { margin: 8px 0 0; max-height: 170px; overflow: auto; font: 11px/1.4 Consolas, monospace; white-space: pre-wrap; user-select: text; color: var(--fg2); }
+  footer { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 32px 20px; }
+  button { font: inherit; padding: 6px 22px; min-width: 96px; border-radius: 4px; border: 1px solid var(--stroke); background: var(--card); color: var(--fg); cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+  button:disabled { opacity: .45; cursor: default; }
+  .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .steps li { display: flex; gap: 10px; align-items: center; color: var(--fg2); }
+  .steps li.on { color: var(--fg); font-weight: 600; }
+  .steps li.done { color: var(--fg); }
+  .dot { width: 18px; text-align: center; }
+  .bar { height: 4px; border-radius: 2px; background: var(--stroke); overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .msg { white-space: pre-wrap; user-select: text; }
+  ul.list { margin: 0; padding-left: 18px; color: var(--fg2); user-select: text; }
+  .link { color: var(--accent); cursor: pointer; align-self: flex-start; }
+  .bad { color: var(--bad); } .ok { color: var(--ok); } .warn { color: var(--warn); }
+  #log { max-height: 120px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main id="main"></main>
+<footer id="foot"></footer>
+<script>
+window.S = (() => {
+  let st = { screen: 'wait', cfg: null, steps: [], i: -1, n: 0, log: [], done: null };
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const send = (o) => window.ipc.postMessage(JSON.stringify(o));
+  const btn = (label, cls, fn, dis) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; if (dis) b.disabled = true; b.onclick = fn; return b; };
+  const foot = (...b) => $('foot').replaceChildren(...b);
+
+  const link = () => '<a class="link" onclick="S.removal()">Remove Panelin5K completely, including older versions&hellip;</a>';
+
+  // ---------- the complete removal ----------
+  function removal(keep) {
+    st.screen = 'removal'; st.keep = !!keep;
+    $('main').innerHTML = '<h1>Remove Panelin5K completely</h1><p>Looking for what is on this PC&hellip;</p>';
+    foot(btn('Cancel', '', () => send({ cmd: 'close' })));
+    send({ cmd: 'scan', keep: st.keep });
+  }
+  const list = (a) => '<ul class="list">' + a.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>';
+  function removalList(ev) {
+    let h = '<h1>Remove Panelin5K completely</h1>';
+    h += ev.items.length ? '<p>This is what any version left on this PC. It will be removed:</p><div class="card">' + list(ev.items) + '</div>' : '<p>Nothing was found. There is nothing to remove.</p>';
+    h += '<div class="card"><label><input type="checkbox" id="keep"' + (ev.keep ? ' checked' : '') + '> Keep my settings and pairing keys</label></div>';
+    h += '<div class="card"><b>Stays on this PC</b>' + list(ev.kept) + '</div>';
+    $('main').innerHTML = h;
+    $('keep').onchange = (e) => removal(e.target.checked);
+    const go = () => { send({ cmd: 'go', cleanup: true, keep: st.keep }); st.cfg.mode = 'cleanup'; st.steps = []; st.i = -1; st.n = 0; progress(); };
+    foot(btn('Cancel', '', () => send({ cmd: 'close' })), btn('Remove', 'primary', go, !ev.items.length));
+  }
+  // an install on a PC without one, with things of an earlier version on it: offer to clear them first
+  function offerClean(ev) {
+    st.old = ev.items;
+    const box = $('old');
+    if (!box || !ev.items.length) return;
+    box.innerHTML = '<label><input type="checkbox" id="clean" checked> Remove what an earlier version left first (your settings stay)</label><details><summary>' + ev.items.length + ' found</summary>' + list(ev.items) + '</details>';
+    box.hidden = false;
+  }
+
+  function welcome() {
+    const c = st.cfg, un = c.mode === 'uninstall';
+    const title = { install: 'Install ' + c.product, upgrade: 'Update ' + c.product, reinstall: 'Reinstall ' + c.product, uninstall: 'Uninstall ' + c.product }[c.mode];
+    const lead = {
+      install: 'Version ' + c.version + ' (' + c.edition + ') will be installed in<br>' + esc(c.install_dir) + '.',
+      upgrade: 'Version ' + esc(c.from) + ' is installed. It will be replaced by version ' + c.version + '. Your settings and the firewall rule stay as they are.',
+      reinstall: 'Version ' + c.version + ' is already installed. This puts its files back.',
+      uninstall: 'Version ' + esc(c.from) + ' will be removed from this PC: the program, the display service, the driver, the firewall rule and the Start menu entry.',
+    }[c.mode];
+    let h = '<h1>' + esc(title) + '</h1><p>' + lead + '</p>';
+    if (un) {
+      h += '<div class="card"><label><input type="checkbox" id="purge"> Also remove my settings</label>' +
+        '<p>Off by default. Your settings, pairing keys and the Panelin5K Drop folder are kept, so a later install finds them again.</p></div>' + link();
+    } else {
+      h += '<div class="card" id="old" hidden></div>';
+      h += '<div class="card"><label><input type="checkbox" id="auto"' + (c.autostart ? ' checked' : '') + '> Start Panelin5K when I sign in</label>' +
+        (c.require_accept ? '<label><input type="checkbox" id="accept"> I accept the licence below</label>' : '') +
+        '<details' + (c.require_accept ? ' open' : '') + '><summary>Licence</summary><pre>' + esc(c.licence) + '</pre></details></div>';
+      h += '<p>Setup needs administrator rights (you have just allowed them): it adds a service, a driver and a firewall rule. Nothing in your boot settings is changed.</p>' + link();
+    }
+    $('main').innerHTML = h;
+    const go = () => { send({ cmd: 'go', autostart: $('auto') ? $('auto').checked : null, purge: $('purge') ? $('purge').checked : false, clean: $('clean') ? $('clean').checked : false }); progress(); };
+    const b = btn(un ? 'Uninstall' : c.mode === 'upgrade' ? 'Update' : 'Install', 'primary', go, !un && c.require_accept);
+    if ($('accept')) $('accept').onchange = (e) => { b.disabled = !e.target.checked; };
+    foot(btn('Cancel', '', () => send({ cmd: 'close' })), b);
+    if (c.mode === 'install') { if (st.old) offerClean({ items: st.old }); else send({ cmd: 'scan', keep: true }); }
+  }
+
+  function progress() {
+    st.screen = 'progress';
+    $('main').innerHTML = '<h1>' + (st.cfg.mode === 'uninstall' || st.cfg.mode === 'cleanup' ? 'Removing ' : 'Installing ') + esc(st.cfg.product) + '</h1><div class="bar"><i id="bar"></i></div><ul class="steps" id="steps"></ul>' +
+      '<details><summary>Details</summary><pre id="log"></pre></details>';
+    foot(btn('Please wait', '', () => {}, true));
+    paint();
+  }
+  function paint() {
+    if (st.screen !== 'progress') return;
+    $('bar').style.width = (st.n ? Math.round(100 * (st.i + 1) / st.n) : 5) + '%';
+    $('steps').innerHTML = st.steps.map((t, k) => '<li class="' + (k < st.i ? 'done' : k === st.i ? 'on' : '') + '"><span class="dot">' + (k < st.i ? '&#10003;' : k === st.i ? '&#9679;' : '') + '</span>' + esc(t) + '</li>').join('');
+    $('log').textContent = st.log.join('\n'); $('log').scrollTop = 1e9;
+  }
+
+  function finish(d) {
+    st.screen = 'done'; st.done = d;
+    let h = '<h1 class="' + (d.ok ? '' : 'bad') + '">' + esc(d.title) + '</h1><p class="msg">' + esc(d.message) + '</p>';
+    if (d.notes.length) h += '<div class="card"><b class="warn">Please note</b><ul class="list">' + d.notes.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
+    if (d.warnings.length) h += '<div class="card"><b class="warn">Warnings</b><ul class="list">' + d.warnings.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
+    if (d.kept.length) h += '<div class="card"><b>Kept on this PC</b><ul class="list">' + d.kept.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
+    $('main').innerHTML = h;
+    const open = d.ok && d.can_open ? btn('Open ' + st.cfg.product, 'primary', () => { send({ cmd: 'open' }); send({ cmd: 'close' }); }) : null;
+    foot(...[btn('Close', open ? '' : 'primary', () => send({ cmd: 'close' })), open].filter(Boolean).reverse().reverse());
+  }
+
+  function plain(title, text) {
+    $('main').innerHTML = '<h1>' + esc(title) + '</h1><p class="msg">' + esc(text) + '</p>' + link();
+    foot(btn('Close', 'primary', () => send({ cmd: 'close' })));
+  }
+
+  function on(ev) {
+    switch (ev.t) {
+      case 'init': {
+        st.cfg = ev; document.title = ev.product + ' Setup';
+        if (ev.mode === 'newer') return plain('A newer version is installed', 'Version ' + ev.from + ' is installed; this setup carries ' + ev.version + '. Nothing was changed.');
+        if (ev.mode === 'notinstalled') return plain(ev.product + ' is not installed', 'There is nothing to remove.');
+        if (ev.mode === 'nopayload') return plain('This setup is empty', 'It was built without the program files. Build it with the folder of files given (windows\\BUILDING.md, "The installer").');
+        if (ev.mode === 'cleanup') return removal(false);
+        return welcome();
+      }
+      case 'found': if (st.screen === 'removal') { if (ev.keep === st.keep) removalList(ev); } else if (st.screen !== 'progress') offerClean(ev); return;
+      case 'step': st.steps[ev.i] = ev.title; st.n = ev.n; st.i = ev.i; for (let k = 0; k < ev.n; k++) st.steps[k] = st.steps[k] || ''; return paint();
+      case 'log': st.log.push(ev.line); return paint();
+      case 'done': return finish(ev);
+    }
+  }
+  window.addEventListener('DOMContentLoaded', () => send({ cmd: 'ready' }));
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+  return { on, removal };
+})();
+</script>
+</body>
+</html>

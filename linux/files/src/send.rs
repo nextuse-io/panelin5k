@@ -17,6 +17,9 @@ use std::time::{Duration, Instant};
 /// 0 disables the cap.
 pub const DEFAULT_SEND_LIMIT: u64 = 500_000_000;
 
+/// How often a running transfer reports progress.
+pub const PROGRESS_EVERY: Duration = Duration::from_millis(150);
+
 /// A one-second window byte budget, changeable at any time (`Node::set_send_limit`).
 pub struct Limiter {
     bytes_per_s: AtomicU64,
@@ -49,16 +52,39 @@ impl Limiter {
     pub fn set(&self, bytes_per_s: u64) { self.bytes_per_s.store(bytes_per_s, Ordering::Relaxed); }
 }
 
+/// Why a file did not go across.
+#[derive(Debug)]
+pub enum PushError {
+    /// Only this file is affected: it cannot be read here, or the peer refused the offer. No data was sent, so the
+    /// connection is still good for the next file. `retry` is false when the same offer would be refused again.
+    File { err: io::Error, retry: bool },
+    /// The transfer broke off: the connection cannot be used any further.
+    Conn(io::Error),
+}
+
+impl From<io::Error> for PushError {
+    fn from(e: io::Error) -> Self { Self::Conn(e) }
+}
+
+impl std::fmt::Display for PushError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self { Self::File { err, .. } | Self::Conn(err) => err.fmt(f) }
+    }
+}
+
 /// Send one file. `base` is the edit-round-trip marker for the offer
 /// (`base_mtime_ns`): the mtime of the version we last received for this
 /// path, `None` when we never received it. `on_mark` remembers success in
 /// the watcher's ledger. Returns `true` when the peer took the file,
 /// `false` when it already had it.
-pub fn push_one(conn: &mut Conn, root: &Path, rel: &str, base: Option<u64>, id: u32, events: &Events, limit: &Limiter, on_mark: &mut dyn FnMut()) -> io::Result<bool> {
+pub fn push_one(conn: &mut Conn, root: &Path, rel: &str, base: Option<u64>, id: u32, events: &Events, limit: &Limiter, on_mark: &mut dyn FnMut()) -> Result<bool, PushError> {
     let abs = root.join(rel);
-    let meta = std::fs::metadata(&abs).map_err(|e| io::Error::other(format!("{rel}: {e}")))?;
-    if !meta.is_file() { return Err(io::Error::other(format!("{rel}: not a regular file"))); }
-    let (size, mtime_ns) = (meta.len(), super::mtime_ns(&meta)?);
+    let local = |e: io::Error| PushError::File { err: io::Error::other(format!("{rel}: {e}")), retry: true };
+    // Opened before the offer: a file that cannot be read must not leave a half-started transfer behind.
+    let f = File::open(&abs).map_err(local)?;
+    let meta = f.metadata().map_err(local)?;
+    if !meta.is_file() { return Err(local(io::Error::other("not a regular file"))); }
+    let (size, mtime_ns) = (meta.len(), super::mtime_ns(&meta).map_err(local)?);
 
     conn.write_json(&FileMsg::FileOffer { id, path: rel.to_string(), size, mtime_ns, base_mtime_ns: base })?;
     let offset = {
@@ -66,39 +92,44 @@ pub fn push_one(conn: &mut Conn, root: &Path, rel: &str, base: Option<u64>, id: 
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
             match conn.read_msg(left)? {
-                None => return Err(io::Error::new(io::ErrorKind::TimedOut, "no accept for the offer")),
+                None => return Err(io::Error::new(io::ErrorKind::TimedOut, "no accept for the offer").into()),
                 Some(FileMsg::FileAccept { id: i, offset: o }) if i == id => break o,
                 Some(FileMsg::FileSkip { id: i }) if i == id => { on_mark(); return Ok(false); }
-                Some(FileMsg::FileError { code, .. }) => return Err(io::Error::other(format!("peer refused {rel}: {code}"))),
+                Some(FileMsg::FileError { id: i, code, .. }) if i == Some(id) =>
+                    return Err(PushError::File { err: io::Error::other(format!("peer refused {rel}: {code}")), retry: code != "bad_path" }),
+                Some(FileMsg::FileError { code, .. }) => return Err(io::Error::other(format!("peer refused {rel}: {code}")).into()),
                 Some(_) => {} // stale ack or progress for another id: ignore
             }
         }
     };
-    if offset > size { return Err(io::Error::other(format!("{rel}: peer resumes past the end"))); }
+    if offset > size { return Err(io::Error::other(format!("{rel}: peer resumes past the end")).into()); }
 
-    let f = File::open(&abs)?;
-    use std::os::unix::fs::FileExt;
     let mut sent = offset;
     let mut unacked = 0u64;
     let chunk = MAX_FILE_DATA.min(1 << 20) as u64;
     let mut buf = vec![0u8; chunk as usize];
+    let mut last_progress = Instant::now();
     loop {
         // Flow control: at most FILE_WINDOW unacked (PROTOCOL.md §5.7).
         while unacked >= FILE_WINDOW {
             unacked = sent.saturating_sub(expect_ack(conn, id)?);
         }
         let here = sent;
-        let n = f.read_at(&mut buf, here)?;
+        let n = super::sys::read_at(&f, &mut buf, here)?;
         if n == 0 { break; }
         limit.allow(n as u64);
         conn.write_data(&Record::Data { header: DataHeader { file_id: id, offset: here, data_len: n as u32 }, data: buf[..n].to_vec() })?;
         sent = here + n as u64;
         unacked += n as u64;
+        if last_progress.elapsed() >= PROGRESS_EVERY {
+            last_progress = Instant::now();
+            (events)(Event::Progress { path: abs.clone(), done: sent, total: size, incoming: false });
+        }
         // Harvest the peer's replies so the window advances; aborts and skips stop us.
         while let Some(m) = conn.read_msg(Duration::ZERO)? {
             if let Some(a) = ack_of(&m, id) { unacked = sent.saturating_sub(a); }
             match &m {
-                FileMsg::FileError { code, .. } => return Err(io::Error::other(format!("peer aborted {rel}: {code}"))),
+                FileMsg::FileError { code, .. } => return Err(io::Error::other(format!("peer aborted {rel}: {code}")).into()),
                 FileMsg::FileSkip { id: i } if *i == id => { on_mark(); return Ok(false); }
                 _ => {}
             }
@@ -107,9 +138,9 @@ pub fn push_one(conn: &mut Conn, root: &Path, rel: &str, base: Option<u64>, id: 
     conn.write_json(&FileMsg::FileDone { id })?;
     loop {
         match conn.read_msg(FILE_STALL)? {
-            None => return Err(io::Error::new(io::ErrorKind::TimedOut, "no file_ok")),
+            None => return Err(io::Error::new(io::ErrorKind::TimedOut, "no file_ok").into()),
             Some(FileMsg::FileOk { id: i }) if i == id => { on_mark(); (events)(Event::Sent { path: abs }); return Ok(true); }
-            Some(FileMsg::FileError { code, .. }) => return Err(io::Error::other(format!("peer could not finish {rel}: {code}"))),
+            Some(FileMsg::FileError { code, .. }) => return Err(io::Error::other(format!("peer could not finish {rel}: {code}")).into()),
             Some(_) => {}
         }
     }

@@ -33,7 +33,11 @@ pub const HELP: &str = "status | subscribe | sending on|off|toggle | connect | d
 
 /// Commands for the running session.
 #[derive(Debug, Clone)]
-pub enum Cmd { Disconnect, Brightness(f64), Volume(f64, bool), Tune(String, f64) }
+pub enum Cmd {
+    Disconnect, Brightness(f64), Volume(f64, bool), Tune(String, f64),
+    /// Send a control message to the receiver as it is (a feature module of another sender uses this; this sender never does).
+    Send(panelin5k_protocol::control::Control),
+}
 
 pub struct Ctl {
     status: Mutex<Value>,
@@ -85,6 +89,11 @@ impl Ctl {
         self.update(json!({ "input": {
             "allowed": allowed.unwrap_or(cur["allowed"].as_bool().unwrap_or(true)),
             "active": active.unwrap_or(cur["active"].as_bool().unwrap_or(false)) } }));
+    }
+
+    /// The receiver reported `capture_state` for `kind` (`mic`, `camera`). Kept in the status; nothing on this sender uses it.
+    pub fn on_capture_state(&self, kind: &str, on: bool, why: &str) {
+        self.update(json!({ format!("capture_{kind}"): { "on": on, "why": why } }));
     }
 
     pub fn set_state(&self, state: &str, detail: Option<&str>) {

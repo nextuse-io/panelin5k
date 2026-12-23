@@ -1,0 +1,28 @@
+[package]
+name = "panelin5k-service"
+version = "0.1.0"
+edition = "2021"
+description = "Panelin5KService.exe: the LocalSystem service that creates and removes the virtual display for the unelevated app"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+name = "panelin5k_service"
+path = "src/lib.rs"
+
+[[bin]]
+name = "Panelin5KService"
+path = "src/main.rs"
+
+[dependencies]
+panelin5k-windows = { path = "../core" }
+serde_json = "1"
+windows-service = "0.8"
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Pipes",
+    "Win32_System_RemoteDesktop",
+] }

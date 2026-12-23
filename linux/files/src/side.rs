@@ -11,6 +11,7 @@
 //! not received.
 use crate::{Creds, Event, Events, Link, Node};
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
+use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, Ipv6Addr, SocketAddr, TcpListener};
 use std::path::PathBuf;
@@ -30,6 +31,10 @@ pub struct SideOpts {
     pub key: [u8; 32],
     /// The peer's name, for conflict suffixes.
     pub peer_name: String,
+    /// Where to remember the exchanged files between sessions (`memory.rs`). With it, a file that arrived or was sent
+    /// is not offered again by the next session or after a restart; without it, a session starts with an empty ledger
+    /// and everything already in the folder goes across.
+    pub memory: Option<PathBuf>,
 }
 
 struct StaticLink(Option<Creds>);
@@ -42,6 +47,9 @@ pub struct Side {
     stop: Arc<AtomicBool>,
     /// The inbound listener bound? Else files can be sent but not received.
     listening: bool,
+    memory: Option<(PathBuf, PathBuf)>,
+    /// What the memory held when this session started (still matching): kept in what is saved.
+    seed: Arc<HashMap<PathBuf, (u64, u64)>>,
 }
 
 impl Side {
@@ -50,8 +58,24 @@ impl Side {
     pub fn start(o: SideOpts, events: Option<Events>) -> io::Result<Self> {
         let events = events.unwrap_or_else(|| Arc::new(default_events));
         let creds = Creds { session_id: o.session_id, key: o.key, peer: o.peer, iface: o.iface.clone() };
-        let node: Arc<Node> = Arc::new(Node::start_with(o.root, Default::default(), Arc::new(StaticLink(Some(creds))), events, Duration::from_millis(500))?);
+        let initial = o.memory.as_deref().map(|m| super::memory::load(m, &o.root)).unwrap_or_default();
+        let memory = o.memory.map(|m| (m, o.root.clone()));
+        let seed = Arc::new(initial.clone());
+        let node: Arc<Node> = Arc::new(Node::start_with(o.root, initial, Arc::new(StaticLink(Some(creds))), events, Duration::from_millis(500))?);
         let stop = Arc::new(AtomicBool::new(false));
+        if let Some((m, root)) = memory.clone() {
+            // Keep the memory current while the session runs (an app that dies must not forget what arrived).
+            let (n, st, seed) = (node.clone(), stop.clone(), seed.clone());
+            std::thread::Builder::new().name("files-memory".into()).spawn(move || {
+                let mut last = HashMap::new();
+                while !st.load(Ordering::Relaxed) {
+                    let mut now = (*seed).clone();
+                    now.extend(n.exchanged());
+                    if now != last { let _ = super::memory::save(&m, &root, &now); last = now; }
+                    std::thread::sleep(Duration::from_millis(200));
+                }
+            })?;
+        }
         let listening;
         match bind_local(o.local_port, o.iface.as_deref()) {
             Ok(l) => {
@@ -77,7 +101,7 @@ impl Side {
                 listening = false;
             }
         }
-        Ok(Self { node, stop, listening })
+        Ok(Self { node, stop, listening, memory, seed })
     }
 
     /// The inbound listener bound? Files can be sent but not received when it is not.
@@ -87,6 +111,11 @@ impl Side {
     pub fn stop(&self) {
         self.stop.store(true, Ordering::SeqCst);
         self.node.stop();
+        if let Some((m, root)) = &self.memory {
+            let mut all = (*self.seed).clone();
+            all.extend(self.node.exchanged());
+            let _ = super::memory::save(m, root, &all);
+        }
     }
 
     /// The drop folder, for status lines.
@@ -99,6 +128,7 @@ pub fn default_events(e: Event) {
         Event::Received { path } => log::info!("files: received {}", path.display()),
         Event::Sent { path } => log::info!("files: sent {}", path.display()),
         Event::Failed { path, msg } => log::warn!("files: could not send {}: {msg}", path.display()),
+        Event::Progress { .. } => {}
     }
 }
 
@@ -106,9 +136,10 @@ pub fn default_events(e: Event) {
 fn bind_local(port: u16, iface: Option<&str>) -> io::Result<TcpListener> {
     let addr = SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), port);
     let s = Socket::new(Domain::for_address(addr), Type::STREAM, Some(Protocol::TCP))?;
+    #[cfg(unix)] // on Windows SO_REUSEADDR would let another process share the port
     s.set_reuse_address(true)?;
     s.set_only_v6(false)?;
-    if let Some(i) = iface { let _ = s.bind_device(Some(i.as_bytes())); }
+    if let Some(i) = iface { let _ = super::sys::bind_iface(&s, i); }
     s.bind(&SockAddr::from(addr))?;
     s.listen(8)?;
     Ok(s.into())

@@ -7,6 +7,7 @@ pub mod ctl;
 pub mod discover;
 pub mod files;
 pub mod input;
+pub mod keepalive;
 pub mod latency;
 pub mod link;
 pub mod pacer;

@@ -16,3 +16,6 @@ macos/app/build/
 dist-release/
 # Python bytecode cache
 __pycache__/
+
+# local-only material, never committed or synced
+Donotsync/

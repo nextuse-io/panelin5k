@@ -4,14 +4,14 @@ Status: implemented on every side. Engine: the Rust crate `linux/files` (Linux r
 `--files-only`, mock sender `--files`) and `Panelin5KFiles` in the Swift protocol package (macOS sender and receiver);
 in the app's setup guide, the step "File exchange" creates the folder. Tested over loopback; not yet measured on
 real hardware. Wire contract: `PROTOCOL.md`
-§5.7. Windows can join later without changing anything here.
+§5.7. The Windows sender uses the same engine (`linux/files`).
 
 ## Goal
 
 One easy-to-find drop folder on each side. A file the user drops into it
 appears in the peer's drop folder over the Thunderbolt link — like handing
 over a USB stick. It must work macOS sender ↔ Linux receiver,
-Linux sender ↔ Linux/macOS receiver, and later Windows sender.
+Linux sender ↔ Linux/macOS receiver, and the Windows sender.
 
 **Exchange, not sync:** files are copied once. Deleting on one side never
 deletes on the other. Editing a file after it arrived sends it again as a new
@@ -23,7 +23,7 @@ version.
 |---|---|---|
 | macOS | `~/Desktop/Panelin5K Drop` | yes, any folder (Documents suggested) |
 | Linux | `~/Desktop/Panelin5K Drop` (`XDG_DESKTOP_DIR`) | yes |
-| Windows (later) | `Desktop\Panelin5K Drop` | yes |
+| Windows | `Desktop\Panelin5K Drop` | yes |
 
 - Auto-created on first enable; opened via a "Show drop folder" action in the
   sender menu / receiver control panel and tray.
@@ -119,8 +119,21 @@ second auth path. The drop-folder UX plus reuse of pairing wins.
     folder dialog in `panelin5k-control`, zenity or kdialog from the tray menu.
     The new folder starts empty to the engine: files already in it are offered
     to the other side, which skips identical ones.
-- **Windows sender (later):** ReadDirectoryChangesW + the same channel
-  client in a Windows tray app; nothing in the wire design is
+  - **Senders and new sessions:** a sender's file engine lives only while a
+    session is up, so each session starts with an empty ledger and offers what
+    is in the folder (dropped while disconnected). To keep a file that arrived
+    from going back after a reconnect or a restart, a sender also keeps a small
+    memory file next to its settings (`files-exchanged`: path, mtime and size of
+    every file received or sent, for that folder). Files still matching it are
+    not offered again; an edited file no longer matches and goes across. The
+    receiver's skip check tolerates an mtime difference under 1 us (NTFS keeps
+    100 ns). The memory is merged: it keeps every entry that still matches a file
+    on disk plus what the session received or sent. A conflict copy that turns out
+    byte-identical to the file next to it is deleted again (nothing new arrived).
+  - **Never exchanged, in either direction:** OS and editor bookkeeping files:
+    `desktop.ini`, `Thumbs.db`, `.DS_Store`, `.localized`, `._*`, `~$*` and
+    `*.tmp` (any folder depth, any case). An offer for one is answered with skip.
+- **Windows sender:** `windows/core/src/files.rs` drives the shared `linux/files` engine; nothing in the wire design is
   platform-specific.
 
 ## Acceptance and measurement

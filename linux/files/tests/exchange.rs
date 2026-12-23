@@ -220,3 +220,62 @@ fn inbound_connection_must_speak_the_channel_hello() {
     b.connect_to(a._addr);
     wait(|| std::fs::read(a.root.join("ok.txt")).is_ok_and(|d| d == b"fine"));
 }
+
+#[test]
+fn big_transfer_reports_progress_on_both_sides() {
+    init_log();
+    let a = Harness::new("a");
+    let b = Harness::new("b");
+    a.node.set_send_limit(3_000_000); // a few seconds for 8 MB: several progress reports
+    let data = vec![7u8; 8_000_000];
+    a.write("big.bin", &data);
+    a.connect_to(b._addr);
+    b.connect_to(a._addr);
+    let end = std::time::Instant::now() + Duration::from_secs(20);
+    while !b.seen.lock().unwrap().iter().any(|e| matches!(e, Event::Received { .. })) {
+        assert!(std::time::Instant::now() < end, "the file never arrived");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let progress = |h: &Harness, incoming: bool| h.seen.lock().unwrap().iter().any(|e| {
+        matches!(e, Event::Progress { incoming: i, done, total, .. } if *i == incoming && *done > 0 && *done < *total && *total == 8_000_000)
+    });
+    assert!(progress(&a, false), "the sender reports progress");
+    assert!(progress(&b, true), "the receiver reports progress");
+}
+
+/// One file that cannot go across must not cost the others their turn (they used to be marked as sent).
+#[cfg(unix)]
+#[test]
+fn a_refused_file_does_not_hold_up_the_rest() {
+    init_log();
+    let (a, b) = (Harness::new("a"), Harness::new("b"));
+    // The peer refuses "a/..." because its folder "a" is a link that leads out of the drop folder.
+    let out = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(out.path(), b.root.join("a")).unwrap();
+    a.write("a/first.txt", b"1");
+    a.write("b.txt", b"2");
+    a.write("c.txt", b"3");
+    b.connect_to(a._addr);
+    a.connect_to(b._addr);
+    wait(|| b.root.join("b.txt").exists() && b.root.join("c.txt").exists());
+    assert!(!out.path().join("first.txt").exists());
+    assert!(a.seen.lock().unwrap().iter().any(|e| matches!(e, Event::Failed { path, .. } if path.ends_with("a/first.txt"))));
+}
+
+/// A connection that breaks on the first of several files: all of them go across on the next one.
+#[test]
+fn files_queued_behind_a_broken_connection_are_sent_later() {
+    init_log();
+    let (a, b) = (Harness::new("a"), Harness::new("b"));
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    a.write("1.txt", b"1");
+    a.write("2.txt", b"2");
+    a.write("3.txt", b"3");
+    a.connect_to(l.local_addr().unwrap());
+    drop(l.accept().unwrap()); // accepts, then hangs up
+    wait(|| a.seen.lock().unwrap().iter().any(|e| matches!(e, Event::Failed { .. })));
+    b.connect_to(a._addr);
+    a.connect_to(b._addr);
+    drop(l);
+    wait(|| ["1.txt", "2.txt", "3.txt"].iter().all(|f| b.root.join(f).exists()));
+}

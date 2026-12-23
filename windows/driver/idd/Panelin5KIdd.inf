@@ -1,0 +1,77 @@
+; SPDX-License-Identifier: MS-PL
+;
+; Panelin5KIdd.inf: Panelin5K virtual display (UMDF 2 indirect display driver)
+; Derived from Microsoft's IddSampleDriver.inf (MS-PL, see NOTICE-MS-PL.txt).
+;
+
+[Version]
+PnpLockDown=1
+Signature="$Windows NT$"
+ClassGUID = {4D36E968-E325-11CE-BFC1-08002BE10318}
+Class = Display
+ClassVer = 2.0
+Provider=%ManufacturerName%
+CatalogFile=Panelin5KIdd.cat
+DriverVer= ; set by stampinf in tools/build-driver.ps1
+
+[Manufacturer]
+%ManufacturerName%=Standard,NT$ARCH$.10.0...19041
+
+[Standard.NT$ARCH$.10.0...19041]
+; The sender app creates this device with SwDeviceCreate and this hardware ID (p5k_idd_params.h).
+%DeviceName%=Panelin5K_Install, Panelin5KIdd
+
+[SourceDisksFiles]
+Panelin5KIdd.dll=1
+
+[SourceDisksNames]
+1 = %DiskName%
+
+; =================== UMDF Device ==================================
+
+[Panelin5K_Install.NT]
+Include=WUDFRD.inf
+Needs=WUDFRD.NT
+CopyFiles=UMDriverCopy
+
+[Panelin5K_Install.NT.hw]
+Include=WUDFRD.inf
+Needs=WUDFRD.NT.HW
+AddReg = Panelin5K_HardwareDeviceSettings
+
+[Panelin5K_HardwareDeviceSettings]
+HKR,, "UpperFilters",  %REG_MULTI_SZ%, "IndirectKmd"
+HKR, "WUDF", "DeviceGroupId", %REG_SZ%, "Panelin5KIddGroup"
+
+[Panelin5K_Install.NT.Services]
+Include=WUDFRD.inf
+Needs=WUDFRD.NT.Services
+
+[Panelin5K_Install.NT.Wdf]
+UmdfService=Panelin5KIdd,Panelin5KIdd_Install
+UmdfServiceOrder=Panelin5KIdd
+UmdfKernelModeClientPolicy = AllowKernelModeClients
+
+[Panelin5KIdd_Install]
+UmdfLibraryVersion=$UMDFVERSION$
+ServiceBinary=%12%\UMDF\Panelin5KIdd.dll
+; The IddCx class extension's service is always IddCx0102, whatever IddCx minor version the driver is built
+; against (HKLM\SYSTEM\CurrentControlSet\Control\Wdf\UMDF\IddCx\Versions\1\2). "IddCx0104" does not exist: the
+; extension then never loads and FxDriverEntryUm fails with STATUS_INVALID_PARAMETER before DriverEntry.
+UmdfExtensions = IddCx0102
+
+[DestinationDirs]
+UMDriverCopy=12,UMDF ; copy to drivers\umdf
+
+[UMDriverCopy]
+Panelin5KIdd.dll
+
+; =================== Generic ==================================
+
+[Strings]
+ManufacturerName="Panelin5K"
+DiskName = "Panelin5K Virtual Display Installation Disk"
+DeviceName="Panelin5K Virtual Display"
+
+REG_MULTI_SZ  = 0x00010000
+REG_SZ        = 0x00000000

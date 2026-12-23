@@ -47,6 +47,7 @@ Extends this Hyprland desktop onto an Panelin5K receiver (an iMac) over Thunderb
                        at 60 fps it added about 8 ms of latency (README, latency breakdown)
   --no-pacing          send every capture as soon as possible (flow control only; the default)
   --bgra-budget MB     max BGRA MB per frame before NV12 (default 4)
+  --stall-timeout S    give up after S s without a frame applied (default 3; development: longer for Wi-Fi)
   --control-port P  --video-port P  --audio-port P
   --files-only         no display: pair and exchange files only (the drop folder)
   --no-files           no file exchange (drop folder)
@@ -61,7 +62,7 @@ extern "C" fn on_signal(_: libc::c_int) { STOP.store(true, Ordering::SeqCst); }
 struct Args {
     addr: Option<String>, iface: Option<String>, any_iface: bool, list: bool, pair: bool, sas: Option<String>,
     forget: Option<String>, peers: bool, name: String, display: String, scale: f64, position: String, keep_display: bool, no_blur: bool,
-    output: Option<String>, list_outputs: bool, cursor: bool, audio: AudioMode, secs: f64, stripes: u32, bgra_budget_mb: f64,
+    output: Option<String>, list_outputs: bool, cursor: bool, audio: AudioMode, secs: f64, stripes: u32, bgra_budget_mb: f64, stall_timeout_s: f64,
     ports: (u16, u16, u16), quiet: bool, once: bool, pace_lead_ms: Option<f64>, pair_prompt: Option<String>,
     receiver: Option<String>, instance: Option<String>, files: bool, files_root: Option<std::path::PathBuf>, files_only: bool,
 }
@@ -70,7 +71,7 @@ fn parse() -> Args {
     let host = std::fs::read_to_string("/etc/hostname").map(|s| s.trim().to_string()).unwrap_or_else(|_| "Linux".into());
     let mut a = Args { addr: None, iface: None, any_iface: false, list: false, pair: false, sas: None, forget: None, peers: false,
         name: host, display: "PANELIN5K".into(), scale: 2.0, position: "auto-right".into(), keep_display: false, no_blur: false, output: None,
-        list_outputs: false, cursor: true, audio: AudioMode::Sink, secs: 0.0, stripes: 4, bgra_budget_mb: 4.0, ports: (47800, 47801, 47802), quiet: false, once: false, pace_lead_ms: None, pair_prompt: None, receiver: None, instance: None,
+        list_outputs: false, cursor: true, audio: AudioMode::Sink, secs: 0.0, stripes: 4, bgra_budget_mb: 4.0, stall_timeout_s: 3.0, ports: (47800, 47801, 47802), quiet: false, once: false, pace_lead_ms: None, pair_prompt: None, receiver: None, instance: None,
         files: true, files_root: None, files_only: false };
     let mut it = std::env::args().skip(1);
     macro_rules! val { ($f:expr) => { it.next().unwrap_or_else(|| { eprintln!("{} needs a value\n{USAGE}", $f); std::process::exit(2) }) } }
@@ -101,6 +102,7 @@ fn parse() -> Args {
             "--secs" => a.secs = num!(f),
             "--stripes" => a.stripes = num!(f),
             "--bgra-budget" => a.bgra_budget_mb = num!(f),
+            "--stall-timeout" => a.stall_timeout_s = num!(f),
             "--control-port" => a.ports.0 = num!(f),
             "--video-port" => a.ports.1 = num!(f),
             "--audio-port" => a.ports.2 = num!(f),
@@ -294,7 +296,7 @@ fn session(a: &Args, store: &mut Store, first: bool, stop: &Arc<AtomicBool>, ctl
     let mut sess = link::start(authed, &target, audio_setup.is_some())?;
     // File exchange runs while the session is up; start it right away.
     let files_side = if files_on {
-        match files::start(files_root(a, ctl), target.iface.clone(), fcreds.0, fcreds.1, fcreds.2, &fcreds.3, a.quiet) {
+        match files::start(files_root(a, ctl), target.iface.clone(), fcreds.0, fcreds.1, fcreds.2, &fcreds.3, a.quiet, Some(ctl.store_dir.join("files-exchanged"))) {
             Ok(s) => Some(s),
             Err(e) => { eprintln!("{e}"); None }
         }
@@ -312,7 +314,7 @@ fn session(a: &Args, store: &mut Store, first: bool, stop: &Arc<AtomicBool>, ctl
 
     let opts = StreamOpts { secs: a.secs, quiet: a.quiet, refine_quiet_ms: 50,
         planner: PlannerConfig { bgra_budget_bytes: (a.bgra_budget_mb * 1048576.0) as usize, ..Default::default() }, stop: stop.clone(),
-        pace_lead_ms: a.pace_lead_ms, ctl: Some(ctl.clone()), scale: a.scale };
+        pace_lead_ms: a.pace_lead_ms, ctl: Some(ctl.clone()), scale: a.scale, stall_timeout_s: a.stall_timeout_s };
     ctl.update(json!({ "state": "connected", "detail": null }));
     let _ = std::process::Command::new("notify-send").args(["-a", "Panelin5K", "-i", "video-display", "-t", "4000",
         "Panelin5K", &format!("Connected to {}. Move windows onto the {} display.", sess.receiver_name, output)]).spawn();
@@ -346,7 +348,7 @@ fn files_root(a: &Args, ctl: &Ctl) -> Option<std::path::PathBuf> {
 fn files_only_session(a: &Args, authed: link::Authed, iface: Option<String>, ctl: &Arc<Ctl>) -> Res<bool> {
     let link::Authed { mut control, ctl_addr, session_id, key, receiver_name, receiver_id, .. } = authed;
     ctl.update(json!({ "state": "connected", "detail": null, "receiver": { "id": receiver_id, "name": receiver_name }, "display": null, "output": null }));
-    let side = files::start(files_root(a, ctl), iface, ctl_addr, session_id, key, &receiver_name, a.quiet)
+    let side = files::start(files_root(a, ctl), iface, ctl_addr, session_id, key, &receiver_name, a.quiet, Some(ctl.store_dir.join("files-exchanged")))
         .map_err(|e| -> Box<dyn std::error::Error + Send + Sync> { e.into() })?;
     if !side.listener_up() { eprintln!("files: cannot receive here (the files port is taken); sending still works"); }
     eprintln!("file exchange with {} (drop folder {})", receiver_name, side.root().display());
@@ -362,8 +364,14 @@ fn files_only_session(a: &Args, authed: link::Authed, iface: Option<String>, ctl
     let start = std::time::Instant::now();
     let end = if a.secs > 0.0 { Some(start + Duration::from_secs_f64(a.secs)) } else { None };
     let mut receiver_bye = false;
+    let mut last_ping = std::time::Instant::now() - Duration::from_secs(1);
     loop {
         if STOP.load(Ordering::SeqCst) || ctl.quit.load(Ordering::SeqCst) { break; }
+        // The receiver drops a session after 3 s without traffic (§8): a ping every second keeps it alive.
+        if last_ping.elapsed() >= Duration::from_secs(1) {
+            if let Err(e) = link::send(&mut control, &Control::Ping { t1: link::now_ns() }) { side.stop(); return Err(format!("control connection closed: {e}").into()); }
+            last_ping = std::time::Instant::now();
+        }
         match erx.try_recv() {
             Ok(Ok(Control::Bye { reason })) => { eprintln!("receiver said bye: {reason}"); receiver_bye = true; break; }
             Ok(Ok(Control::Ping { .. })) => {} // the receiver keeps the connection alive

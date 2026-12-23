@@ -100,10 +100,12 @@ struct HostLink {
 
 /// A file arrived or a transfer failed: a desktop notification.
 fn notify(e: Event) {
+    if matches!(e, Event::Progress { .. }) { return; }
     let (title, body) = match &e {
         Event::Received { path } => ("Panelin5K", format!("File received: {}", file_name(path))),
         Event::Sent { path } => ("Panelin5K", format!("File sent: {}", file_name(path))),
         Event::Failed { path, msg } => ("Panelin5K", format!("Could not send {}: {msg}", file_name(path))),
+        Event::Progress { .. } => return,
     };
     // Off the engine threads: notify-send is a process.
     std::thread::Builder::new().name("files-notify".into()).spawn(move || {
