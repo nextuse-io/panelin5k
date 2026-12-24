@@ -1,6 +1,6 @@
 [package]
 name = "panelin5k-setup"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 description = "Panelin5K-Setup.exe: the installer of the Windows sender (install, upgrade, uninstall) as a Rust library with builder hooks, and the open-source setup program"
 license = "GPL-3.0-only"
