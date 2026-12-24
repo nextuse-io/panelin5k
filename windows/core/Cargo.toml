@@ -1,6 +1,6 @@
 [package]
 name = "panelin5k-windows"
-version = "0.1.0"
+version = "0.3.0"
 edition = "2021"
 description = "Panelin5K Windows sender core: session, discovery, pairing, the session engine and the headless panelin5k-send.exe"
 license = "GPL-3.0-only"
