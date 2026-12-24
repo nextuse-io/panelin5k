@@ -23,8 +23,6 @@
     return s;
   }
 
-  const POSITIONS = { left: 'Left of the main screen', right: 'Right of the main screen', above: 'Above the main screen', below: 'Below the main screen' };
-  const name = (id) => { const p = S.peers.find((x) => x.id === id) || S.receivers.find((x) => x.id === id); return (p && p.name) || 'iMac'; };
 
   function copy(text) {
     const t = el('textarea', { style: 'position:fixed;opacity:0' }); t.value = text; document.body.append(t); t.select();
@@ -74,13 +72,8 @@
       P5K.checkbox('s-auto', 'Connect automatically', on('auto_connect'), (v) => P5K.cmd('autoconnect', { on: v })))));
     out.push(updates());
 
-    const ids = [...new Set([...S.peers.map((p) => p.id), ...Object.keys(st.receivers || {})])];
     out.push(group('Display', card(
-      ...(ids.length ? ids.map((id) => { const r = (st.receivers || {})[id] || {};
-        return el('div', { class: 'row between' }, el('span', {}, name(id)),
-          el('span', { class: 'small muted' }, (r.resolution ? r.resolution.replace('x', '×') : 'Native size') + ' · ' + (POSITIONS[r.position] || 'Position chosen by Windows'))); })
-        : [el('div', { class: 'small muted wrap' }, 'No iMac paired yet.')]),
-      el('div', { class: 'small muted wrap' }, 'Resolution and position are chosen per iMac in the Panelin5K panel while it is connected.'),
+      el('div', { class: 'small muted wrap' }, 'Set position and resolution via System Settings. Windows remembers them for each iMac.'),
       el('div', { class: 'row' }, el('button', { class: 'small', onclick: () => P5K.ui('open', { what: 'display_settings' }) }, 'Windows display settings…')))));
 
     out.push(group('Sound', card(P5K.checkbox('s-sound', 'Sound on the iMac', on('sound'), (v) => P5K.cmd('sound', { on: v })))));

@@ -356,9 +356,8 @@ impl Worker {
         let (tx, hooks, ctl, dir, name, mut opts) = (self.tx.clone(), self.hooks.clone(), self.ctl.clone(), self.dir.clone(), self.name.clone(), self.session_opts.clone());
         let (files_only, files_on) = (self.files_only, self.settings.files || self.files_only);
         opts.files_only = files_only;
-        if let Some(r) = self.settings.receivers.get(id) {
-            opts.prefs = crate::display::Prefs { resolution: r.resolution.clone(), position: r.position.clone() };
-        }
+        // No saved resolution or position is applied: Windows keeps the arrangement and scale per iMac (one display
+        // instance id per receiver), and what the user sets in Settings > Display must not be undone on the next connect.
         let spawned = std::thread::Builder::new().name("session".into()).spawn(move || {
             let mut conn: Option<Connected> = None;
             let r = (|| -> Res<crate::stream::Report> {
@@ -567,24 +566,23 @@ impl Worker {
         }
     }
 
-    /// `resolution` / `position`: validates, applies to the running display, and saves it for this receiver.
+    /// `resolution` / `position` (command pipe and scripts; the flyout leaves both to Settings > Display): validates and
+    /// applies to the running display. Not saved: Windows remembers it for this iMac's display, like a change in Settings.
     fn set_display(&mut self, resolution: Option<String>, position: Option<String>) -> Value {
         let Some(c) = self.info.clone().filter(|c| !c.files_only) else { return err("not streaming a screen: connect first, then choose") };
-        let id = c.receiver_id.clone();
         let mut out = json!({ "ok": true });
         if let Some(r) = resolution {
             match crate::display::apply_resolution((c.display.0, c.display.1), &r) {
-                Ok(o) => { self.settings.receivers.entry(id.clone()).or_default().resolution = Some(o.id()); out["resolution"] = json!(o.id()); out["scale"] = json!(o.scale); }
+                Ok(o) => { out["resolution"] = json!(o.id()); out["scale"] = json!(o.scale); }
                 Err(e) => return err(e),
             }
         }
         if let Some(p) = position {
             match crate::display::apply_position(&p) {
-                Ok(p) => { self.settings.receivers.entry(id).or_default().position = Some(p.name().to_string()); out["position"] = json!(p.name()); }
+                Ok(p) => { out["position"] = json!(p.name()); }
                 Err(e) => return err(e),
             }
         }
-        self.save_settings();
         self.emit(self.display_doc());
         out
     }

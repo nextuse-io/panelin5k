@@ -9,9 +9,7 @@
   #sec-session .badge2 { flex: 1; min-width: 0; text-align: center; padding: 6px 2px; border-radius: 6px; background: var(--card); border: 1px solid var(--stroke); display: flex; flex-direction: column; gap: 1px; }
   #sec-session .badge2 b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   #sec-session .badge2 span { font-size: 10px; color: var(--fg2); }
-  #sec-session .setup { display: grid; grid-template-columns: 64px 1fr; gap: 6px 8px; align-items: center; }
-  #sec-session select { font: inherit; font-size: 12px; color: var(--fg); background: var(--card); border: 1px solid var(--stroke); border-radius: 4px; padding: 2px 6px; min-height: 24px; max-width: 100%; }
-  #sec-session select:disabled { opacity: .7; }
+  #sec-session .dispset { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   #sec-session .ctl { display: flex; align-items: center; gap: 6px; }
   #sec-session .ctl .icon { flex: none; color: var(--fg2); }
   #sec-session .ctl button.ico { background: none; border: none; padding: 0; min-height: 0; width: 18px; color: var(--fg2); display: flex; }
@@ -51,10 +49,9 @@
     </div>
     <div class="badges" id="ss-badges"></div>
     <div id="ss-debug" class="small muted wrap" hidden></div>
-    <div class="setup">
-      <span>Resolution</span><select id="ss-res" disabled title="What the desktop looks like on the iMac: the display scale"></select>
-      <span>Position</span><select id="ss-pos" disabled title="Where the iMac’s screen sits next to this PC’s main screen"></select>
-      <span></span><div><button id="ss-dispset" class="small">Display settings…</button></div>
+    <div class="dispset">
+      <button id="ss-dispset" class="small">Display settings…</button>
+      <span class="small muted">Set position and resolution via System Settings</span>
     </div>
     <div class="ctl" id="ss-bri-row" hidden><span id="ss-bri-icon"></span><input id="ss-bri" type="range" min="0" max="100" step="1" aria-label="Brightness of the iMac"></div>
     <div class="ctl" id="ss-vol-row" hidden><button class="ico" id="ss-mute" title="Mute"></button><input id="ss-vol" type="range" min="0" max="100" step="1" aria-label="Volume"></div>

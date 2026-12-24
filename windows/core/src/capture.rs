@@ -272,10 +272,15 @@ type Keep = (ID3D11Device, ID3D11DeviceContext, IDXGIOutput1);
 struct Dup {
     dev: ID3D11Device,
     ctx: ID3D11DeviceContext,
-    dup: IDXGIOutputDuplication,
+    /// None only while it is being replaced: a lost duplication is let go before the next one is made.
+    dup: Option<IDXGIOutputDuplication>,
     staging: ID3D11Texture2D,
     w: usize,
     h: usize,
+}
+
+impl Dup {
+    fn dup(&self) -> &IDXGIOutputDuplication { self.dup.as_ref().expect("a duplication outside a reopen") }
 }
 
 fn open(info: &OutputInfo, keep: &mut Option<Keep>) -> Res<Dup> {
@@ -306,7 +311,7 @@ fn open(info: &OutputInfo, keep: &mut Option<Keep>) -> Res<Dup> {
     };
     let mut staging = None;
     unsafe { dev.CreateTexture2D(&desc, None, Some(&mut staging))? };
-    Ok(Dup { dev: dev.clone(), ctx: ctx.clone(), dup, staging: staging.ok_or("no staging texture")?, w: w as usize, h: h as usize })
+    Ok(Dup { dev: dev.clone(), ctx: ctx.clone(), dup: Some(dup), staging: staging.ok_or("no staging texture")?, w: w as usize, h: h as usize })
 }
 
 fn clip(r: &RECT, w: usize, h: usize) -> Option<Rect> {
@@ -575,12 +580,14 @@ fn run(info: OutputInfo, maps: Arc<Vec<Mapping>>, stride: usize, tx: Sender<Resu
         let mut fi = DXGI_OUTDUPL_FRAME_INFO::default();
         let mut res: Option<IDXGIResource> = None;
         let t0 = Instant::now();
-        match unsafe { d.dup.AcquireNextFrame(100, &mut fi, &mut res) } {
+        match unsafe { d.dup().AcquireNextFrame(100, &mut fi, &mut res) } {
             Ok(()) => {}
             Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => { stats.wait_ready_ns.fetch_add(t0.elapsed().as_nanos() as u64, Ordering::Relaxed); continue; }
             Err(e) if e.code() == DXGI_ERROR_ACCESS_LOST => {
-                // Mode change, secure desktop (UAC, lock screen), another full-screen app: reopen with retries.
+                // Mode change, secure desktop (UAC, lock screen), another full-screen app: reopen with retries. Let go of the
+                // lost duplication first: a new one made while it is still alive loses access again at once, endlessly.
                 drop(res);
+                d.dup = None;
                 let mut reopened = None;
                 for _ in 0..100 {
                     if stop.load(Ordering::Relaxed) { return; }
@@ -590,6 +597,7 @@ fn run(info: OutputInfo, maps: Arc<Vec<Mapping>>, stride: usize, tx: Sender<Resu
                 match reopened {
                     Some(n) if (n.w, n.h) == (d.w, d.h) => {
                         d = n; first = true; undelivered = vec![full]; ptr = Ptr::default();
+                        crate::applog::info(&format!("capture: {} reopened after ACCESS_LOST (mode change or the screen moved)", info.name));
                         for p in pending.lock().unwrap().iter_mut() { p.fill(true); }
                         drawn.lock().unwrap().iter_mut().for_each(|x| *x = None);
                         if let Some(r) = rb.as_mut() {
@@ -618,7 +626,7 @@ fn run(info: OutputInfo, maps: Arc<Vec<Mapping>>, stride: usize, tx: Sender<Resu
         }
         let mut shape_new = false;
         if fi.PointerShapeBufferSize > 0 {
-            if let Some(s) = read_shape(&d.dup, fi.PointerShapeBufferSize, &mut shape_buf) { ptr.shape = Some(Arc::new(s)); shape_new = true; }
+            if let Some(s) = read_shape(d.dup(), fi.PointerShapeBufferSize, &mut shape_buf) { ptr.shape = Some(Arc::new(s)); shape_new = true; }
         }
         let new_rect = ptr.rect(d.w, d.h);
         let mut ptr_rects: Vec<Rect> = Vec::new();
@@ -633,13 +641,13 @@ fn run(info: OutputInfo, maps: Arc<Vec<Mapping>>, stride: usize, tx: Sender<Resu
                 meta.resize(fi.TotalMetadataBufferSize as usize + 16, 0);
                 let mut need = 0u32;
                 let mr = meta.as_mut_ptr() as *mut DXGI_OUTDUPL_MOVE_RECT;
-                if unsafe { d.dup.GetFrameMoveRects(meta.len() as u32 / 2, mr, &mut need) }.is_ok() {
+                if unsafe { d.dup().GetFrameMoveRects(meta.len() as u32 / 2, mr, &mut need) }.is_ok() {
                     let n = need as usize / std::mem::size_of::<DXGI_OUTDUPL_MOVE_RECT>();
                     for i in 0..n { if let Some(r) = clip(&unsafe { *mr.add(i) }.DestinationRect, d.w, d.h) { dd.push(r); } }
                 }
                 let off = (meta.len() / 2 + 7) & !7;
                 let dr = unsafe { meta.as_mut_ptr().add(off) } as *mut RECT;
-                if unsafe { d.dup.GetFrameDirtyRects((meta.len() - off) as u32, dr, &mut need) }.is_ok() {
+                if unsafe { d.dup().GetFrameDirtyRects((meta.len() - off) as u32, dr, &mut need) }.is_ok() {
                     let n = need as usize / std::mem::size_of::<RECT>();
                     for i in 0..n { if let Some(r) = clip(&unsafe { *dr.add(i) }, d.w, d.h) { dd.push(r); } }
                 }
@@ -651,7 +659,7 @@ fn run(info: OutputInfo, maps: Arc<Vec<Mapping>>, stride: usize, tx: Sender<Resu
                 copy_rects(&d.ctx, dst, &tex, &dd);
             }
             drop(res);
-            unsafe { let _ = d.dup.ReleaseFrame(); }
+            unsafe { let _ = d.dup().ReleaseFrame(); }
             match gpu.as_mut() {
                 Some(g) => {
                     let tg = Instant::now();
@@ -681,7 +689,7 @@ fn run(info: OutputInfo, maps: Arc<Vec<Mapping>>, stride: usize, tx: Sender<Resu
             first = false;
         } else {
             drop(res);
-            unsafe { let _ = d.dup.ReleaseFrame(); }
+            unsafe { let _ = d.dup().ReleaseFrame(); }
         }
         if desktop_damage.is_empty() && ptr_rects.is_empty() { continue; } // nothing that shows changed
         if !desktop_damage.is_empty() {

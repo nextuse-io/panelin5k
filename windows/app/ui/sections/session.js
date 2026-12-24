@@ -15,9 +15,7 @@ P5K.section('session', {
     q('#ss-f-disc').addEventListener('click', () => P.cmd('disconnect'));
     q('#ss-f-show').addEventListener('click', () => P.ui('open_folder'));
     q('#ss-dismiss').addEventListener('click', () => { root._dismissed = P.state.state + '|' + (P.state.detail || ''); P.render(); });
-    // pickers: the engine applies the choice to Windows and saves it for this receiver; the next `display` event confirms it
-    q('#ss-res').addEventListener('change', (e) => P.cmd('resolution', { value: e.target.value }));
-    q('#ss-pos').addEventListener('change', (e) => P.cmd('position', { value: e.target.value }));
+    // position and resolution are Windows' own (Settings > Display), which remembers them for this iMac
     q('#ss-dispset').addEventListener('click', () => P.ui('open', { what: 'display_settings' }));
     // icon rows
     q('#ss-icons').append(P.icon('pc', 24), P.el('i', { class: 'bar' }), P.icon('display', 24));
@@ -53,8 +51,6 @@ P5K.section('session', {
     if (ev.event === 'state' && ev.state !== 'connected') { root._lat.reset(); root._lv = { brightness: null, volume: null, muted: false }; root._tr.clear(); }
     if (ev.event === 'stats') root._lat.add(ev.e2e_ms_p50, Date.now());
     if (ev.event === 'levels') root._lv = ev;
-    if (ev.event === 'display') root._disp = ev;
-    if (ev.event === 'state' && ev.state !== 'connected') root._disp = null;
     if (ev.event === 'pairing') {
       if (ev.state === 'failed') root._pairMsg = 'That code did not match. Check the digits on the iMac.';
       if (ev.state === 'waiting') { root._pairMsg = ''; root._code = ''; root._focus = true; }
@@ -112,21 +108,6 @@ P5K.section('session', {
     q('#ss-badges').replaceChildren(...badges.map(([t, v]) => P.el('div', { class: 'badge2' }, P.el('b', {}, v), P.el('span', {}, t))));
     const dl = q('#ss-debug'); dl.hidden = !dbg || !stt;
     if (dbg && stt) { const n = (v, k) => (typeof v === 'number' ? v.toFixed(k) : '–'); dl.textContent = 'debug: ' + n(stt.fps, 0) + ' fps · e2e p50 ' + n(stt.e2e_ms_p50, 1) + ' / p95 ' + n(stt.e2e_ms_p95, 1) + ' ms · encode ' + n(stt.encode_ms_p50, 1) + ' ms · stalls ' + (stt.stalls ?? 0); }
-
-    // display setup (the iMac sets the size; this PC extends its desktop to it)
-    const disp = root._disp || {}, res = q('#ss-res'), pos = q('#ss-pos');
-    const POS = { right: 'Right of this PC’s screen', left: 'Left of this PC’s screen', above: 'Above this PC’s screen', below: 'Below this PC’s screen' };
-    const fill = (sel, items, cur) => {
-      const key = items.map((i) => i[0]).join('|') + '#' + (cur || '');
-      if (sel._k === key) return;
-      sel._k = key;
-      sel.replaceChildren(...(cur && !items.some((i) => i[0] === cur) ? [P.el('option', { value: '' }, 'Custom')] : []),
-        ...items.map(([v, l]) => P.el('option', { value: v }, l)));
-      sel.value = cur && items.some((i) => i[0] === cur) ? cur : '';
-      sel.disabled = !items.length;
-    };
-    fill(res, (disp.resolutions || []).map((o) => [o.id, o.label]), disp.resolution);
-    fill(pos, (disp.positions || []).map((p) => [p, POS[p] || p]), disp.position);
 
     // brightness and volume appear only when the receiver reports them
     const lv = root._lv;
