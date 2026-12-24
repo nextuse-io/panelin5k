@@ -14,7 +14,14 @@ final class SetupModel: ObservableObject {
     @Published private(set) var busy: StepID?
     @Published var message: String?
     @Published private(set) var askedScreenRecording = false
+    @Published private(set) var askedAccessibility = false
+    /// The step whose button sent the user to System Settings or a macOS prompt. When its check turns green, the
+    /// setup window comes back to the front and the guide moves on by itself (`completed`).
+    @Published private(set) var awaiting: StepID?
+    /// Set once when the awaited step is done; the guide page showing it moves on.
+    @Published var completed: StepID?
     private var refreshing = false
+    private var lastAccessories: AccessoryState?
 
     var host: RoleHost { RoleHost.shared }
     var steps: [StepStatus] { SetupPlan.evaluate(role: host.role, snapshot) }
@@ -33,14 +40,27 @@ final class SetupModel: ObservableObject {
         let peers = host.peersFound, connected = host.store.everConnected
         let s = await Task.detached { probe.snapshot(peersFound: peers, everConnected: connected) }.value
         snapshot = s
+        if s.accessoriesApply, s.accessories != lastAccessories {
+            // what the ports said, so a step that stays orange can be explained from the log
+            let ports = await Task.detached { AccessoryCheck.ports().filter(\.connected).map(\.summary) }.value
+            SenderLog.write("setup: accessories \(s.accessories); ports: \(ports.joined(separator: "; "))")
+            lastAccessories = s.accessories
+        }
+        if let id = awaiting, SetupPlan.evaluate(role: host.role, s).first(where: { $0.id == id })?.state == .done {
+            awaiting = nil
+            completed = id
+            SetupWindow.bringToFront()
+        }
         return s
     }
 
     /// macOS lists an app under Privacy & Security > Accessibility / Screen Recording only after the app has asked once.
     /// So that the user only has to switch the entry on (not add it with "+"), ask here once per build for what is
     /// missing, right after an install or update. Later the step buttons do the asking (and clear stale entries).
-    func registerPermissionsOnce(role: Role?, _ s: SetupSnapshot) {
-        guard let role else { return }
+    /// Not during the first setup: there the guide asks for each permission on its own page, and two macOS prompts
+    /// at launch (before the guide got there) sent people back and forth between the prompts and System Settings.
+    func registerPermissionsOnce(role: Role?, setupDone: Bool, _ s: SetupSnapshot) {
+        guard let role, setupDone else { return }
         let attrs = try? FileManager.default.attributesOfItem(atPath: Bundle.main.executablePath ?? "")
         let build = "\((attrs?[.size] as? Int) ?? 0)-\(((attrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0).rounded())-\(Bundle.main.bundlePath)"
         let key = "permissionsRegisteredForBuild"
@@ -66,7 +86,7 @@ final class SetupModel: ObservableObject {
         case (.accessories, .todo): return "Open Privacy & Security…"
         case (.thunderboltBridge, .todo): return snapshot.bridge == .serviceMissing ? "Add Thunderbolt Bridge…" : "Repair…"
         case (.screenRecording, .todo): return askedScreenRecording ? "Quit & Reopen" : "Allow…"
-        case (.accessibility, .optional): return "Allow…"
+        case (.accessibility, .optional): return askedAccessibility ? "Open Accessibility Settings…" : "Allow…"
         case (.localNetwork, .waiting): return "Local Network Settings…"
         case (.fileExchange, .optional): return snapshot.filesEnabled ? "Create Drop Folder" : "Turn On File Exchange"
         case (.fileExchange, .done): return "Show Drop Folder"
@@ -77,8 +97,19 @@ final class SetupModel: ObservableObject {
         }
     }
 
+    /// A second, smaller button: the way to System Settings when macOS did not show its own prompt.
+    func secondaryTitle(_ st: StepStatus) -> String? {
+        st.id == .screenRecording && st.state == .todo && askedScreenRecording ? "Open Screen Recording Settings…" : nil
+    }
+
+    func performSecondary(_ st: StepStatus) {
+        if st.id == .screenRecording { openPrivacy("Privacy_ScreenCapture") }
+    }
+
     func perform(_ st: StepStatus) {
         message = nil
+        let builtIn: [StepID] = [.role, .moveToApplications, .thunderboltBridge, .pairing, .fileExchange]
+        if st.state != .done, !builtIn.contains(st.id) { awaiting = st.id }      // the rest send the user to macOS
         switch st.id {
         case .role, .pairing:
             break
@@ -100,10 +131,14 @@ final class SetupModel: ObservableObject {
             if askedScreenRecording { RoleHost.relaunch(); return }
             askedScreenRecording = true
             // Still missing: any entry in the list is off or belongs to a differently signed copy.
+            // macOS shows its own prompt with "Open System Settings"; opening Settings as well put two windows in
+            // front of the user at once. The second button opens Settings if no prompt came.
             PrivacyPermission.screenRecording.reset()
-            if !CGRequestScreenCaptureAccess() { openPrivacy("Privacy_ScreenCapture") }
+            _ = CGRequestScreenCaptureAccess()
         case .accessibility:
-            if !InputInjector.requestTrust() { NSWorkspace.shared.open(InputInjector.settingsURL) }
+            // Same: the first click gets macOS's prompt, a later one goes straight to the list.
+            if askedAccessibility { NSWorkspace.shared.open(InputInjector.settingsURL) }
+            else { askedAccessibility = true; _ = InputInjector.requestTrust() }
         case .localNetwork:
             openPrivacy("Privacy_LocalNetwork")
         case .fileExchange:

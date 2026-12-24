@@ -32,6 +32,27 @@ public protocol SetupAddOn: AnyObject, Sendable {
     @MainActor func perform(_ st: StepStatus, done: @escaping @MainActor (String?) -> Void)
     /// The app started.
     @MainActor func launched()
+
+    // Complete removal (Removal.swift). All optional: the defaults below add nothing.
+    /// More app names of this build, removed with the app.
+    var appNames: [String] { get }
+    /// What the build put on this Mac that is still there, described for the list shown before removing.
+    func leftovers() -> [String]
+    /// Work the running app must do itself first (a system extension only lets the app that installed it remove it).
+    /// `done` gets a warning for the report, or nil.
+    @MainActor func removeOwn(done: @escaping @MainActor (String?) -> Void)
+    /// Commands that remove the rest as root; they run in the removal's one password prompt.
+    func removalCommands() -> [[String]]
+    /// What the removal leaves on purpose (shown to the user), for example an activated licence.
+    var keptOnRemoval: [String] { get }
+}
+
+public extension SetupAddOn {
+    var appNames: [String] { [] }
+    func leftovers() -> [String] { [] }
+    @MainActor func removeOwn(done: @escaping @MainActor (String?) -> Void) { done(nil) }
+    func removalCommands() -> [[String]] { [] }
+    var keptOnRemoval: [String] { [] }
 }
 
 public enum StepState: Equatable, Sendable {

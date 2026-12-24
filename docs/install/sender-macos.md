@@ -12,13 +12,13 @@ Panelin5K makes a 27″ 5K iMac (2017 iMac18,3 or 2019 iMac19,1) running the Pan
 A display icon appears in the menu bar and the **setup guide** opens.
 
 ## The setup guide
-It opens on first launch, and again whenever Screen Recording is missing, the app runs from the disk image, or macOS is blocking the Thunderbolt cable. You can always reopen it from the menu bar icon → **Setup guide…**. Each step shows a tick when it is done.
+It opens on first launch, and again whenever Screen Recording is missing, the app runs from the disk image, or macOS is blocking the Thunderbolt cable. You can always reopen it from the menu bar icon → **Setup guide…**. Each step shows a tick when it is done. When a step sends you to System Settings, the guide comes back to the front by itself once the step is done and moves on to the next one.
 
 | Step | What to do |
 |---|---|
 | Move to Applications | Only shown if the app runs from the disk image. Permissions don't stick otherwise. |
-| Screen Recording | **Allow…**, turn Panelin5K on in the list, then **Quit & Reopen**. macOS applies the permission only after a relaunch. |
-| Allow accessories to connect | Mac laptops only. Checked live while the cable is connected. If macOS holds the cable back (USB only, no Thunderbolt), open **Privacy & Security…**, set **Allow accessories to connect** to **Always**, then unplug and replug the cable. The step ticks once the Thunderbolt link is up. Greyed out means your organisation manages the setting. |
+| Screen Recording | **Allow…** brings up macOS's own prompt: choose **Open System Settings**, turn Panelin5K on in the list, then **Quit & Reopen**. macOS applies the permission only after a relaunch. If no prompt appears, use **Open Screen Recording Settings…**. |
+| Allow accessories to connect | Mac laptops only. Checked live while the cable is connected. If macOS holds the cable back (USB only, no Thunderbolt), open **Privacy & Security…**, set **Allow accessories to connect** to **Always**, then unplug and replug the cable. The step ticks as soon as macOS lets Thunderbolt through on the cable (the iMac does not need to be ready yet). Greyed out means your organisation manages the setting. |
 | Connect the iMac | Plug in the cable, start Panelin5K on the iMac, and click **Allow** when macOS asks about the local network. The step ticks once the iMac is found. Click it in the menu bar and, the first time, type the 6-digit code that the iMac shows. |
 | Start at login | Optional switch. If macOS asks for approval, use **Approve in Login Items…**. |
 | Where the iMac appears | As a 5K Retina display to the right of the Mac. Change the side or resolution in the menu bar while connected. |
@@ -50,4 +50,6 @@ You can close the lid while streaming: the iMac keeps working as the only displa
 Quit Panelin5K, drag the new version into Applications (or build the new version yourself), and replace the old one. Pairings and settings are kept. Panelin5K does not check for updates by itself.
 
 ## Uninstall
-Quit Panelin5K and move it to the Bin. To remove settings too, delete `~/Library/Application Support/Panelin5K`. The pairing key stays in your keychain but is useless without the app; to unpair for good, forget this Mac on the iMac (Panelin5K Control → paired senders).
+Open **Settings** from the menu bar icon and click **Remove Panelin5K…** (also on the first page of the setup guide). It lists what Panelin5K and earlier versions left on this Mac and removes it in one go: the app (to the Bin), start at login, the privacy permissions (macOS asks for your password; with the official app's camera a second time), logs, caches, settings and the pairing keys. Files in the drop folder stay; the folder goes only when it is empty. Turn on **Keep settings and pairings** if you plan to install again. Afterwards it looks again and lists anything that could not be removed, then Panelin5K quits.
+
+To unpair for good, also forget this Mac on the iMac (Panelin5K Control → paired senders).

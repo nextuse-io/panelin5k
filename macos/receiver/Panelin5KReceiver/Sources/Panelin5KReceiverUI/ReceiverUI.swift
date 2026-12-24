@@ -130,7 +130,9 @@ public final class ReceiverModel: ObservableObject {
         ReceiverLog.write("Panelin5K Receiver \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev") as \"\(name)\" on \(screen.localizedName): \(displayInfo.w)x\(displayInfo.h) @ \(displayInfo.hz) Hz, \(displayInfo.ppi) ppi, GPU \(dev.name)")
         if listen { startListening() }
 
-        // The forwarder's monitor goes first, so while it forwards the local shortcuts below see nothing.
+        // While it forwards, the local shortcuts below (o, F1, Esc) stand back: `key` checks `input.active`. Relying on
+        // the order of the two monitors did not hold (2026-12-24: typing "youtube" on the iMac's keyboard toggled the
+        // stats overlay at every "o" instead of typing it on the Mac).
         input = InputForwarder(
             send: { [weak self] m in self?.server.sendInput(m) },
             window: { [weak self] in self?.window.window },
@@ -220,7 +222,7 @@ public final class ReceiverModel: ObservableObject {
     func hideStrip() { stripTimer?.invalidate(); stripSticky = false; stripVisible = false }
 
     private func key(_ e: NSEvent) -> Bool {
-        guard e.window === window.window else { return false }
+        guard e.window === window.window, input?.active != true else { return false }
         switch e.keyCode {
         case 122: if stripVisible && stripSticky { hideStrip() } else { showStrip(sticky: true) }; return true   // F1
         case 53: if stripVisible { hideStrip(); return true }; return false                                       // Esc

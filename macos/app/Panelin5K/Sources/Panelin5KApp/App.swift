@@ -5,6 +5,7 @@
 import AppKit
 import Combine
 import Panelin5KPanel
+import Panelin5KSenderCore
 import Panelin5KReceiverUI
 import Panelin5KSenderUI
 import Panelin5KSetup
@@ -63,7 +64,20 @@ final class RoleHost: ObservableObject {
 
     var osMajor: Int { ProcessInfo.processInfo.operatingSystemVersion.majorVersion }
 
+    /// One copy at a time: a copy opened from the disk image (or anywhere else) next to a running one made two menu
+    /// bar icons and two senders competing for the iMac. The copy started last wins; the others are asked to quit.
+    private func quitOtherCopies() {
+        guard let id = Bundle.main.bundleIdentifier else { return }
+        let me = ProcessInfo.processInfo.processIdentifier
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: id) where app.processIdentifier != me {
+            SenderLog.write("launch: asking the other copy at \(app.bundleURL?.path ?? "?") (pid \(app.processIdentifier)) to quit")
+            app.terminate()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if !app.isTerminated { app.forceTerminate() } }
+        }
+    }
+
     private func launch() {
+        quitOtherCopies()
         if let role, role.isSupported(osMajor: osMajor) { start(role) }
         SetupPlan.addOn?.launched()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -71,7 +85,7 @@ final class RoleHost: ObservableObject {
         }
         Task {
             let s = await SetupModel.shared.refresh()
-            SetupModel.shared.registerPermissionsOnce(role: role, s)
+            SetupModel.shared.registerPermissionsOnce(role: role, setupDone: store.setupDone, s)
             if !store.setupDone || SetupPlan.needsAttention(role: role, s) { SetupWindow.show(guide: !store.setupDone) }
         }
     }

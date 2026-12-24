@@ -38,4 +38,10 @@ with `panelin5k-send --files-only`.
   dialogs block unsigned binaries after a rebuild.
 - **Editions**: the code reads `P5KEdition` from `Info.plist`; builds from this repository use `free`. Code that is
   not in this repository must be reached through neutral hooks, never named here.
+- **Complete removal** (Settings → "Remove Panelin5K…", `Panelin5KSetup/Removal.swift`) finds things by the names
+  Panelin5K uses. Whenever a version leaves something new on a Mac (a file or folder, a Keychain service, a preferences
+  domain, a new app name), add it to `Leftovers` too; a build's own parts go in through the `SetupAddOn` removal hooks.
+  It must never delete the user's files (the drop folder only when empty) or what an add-on keeps.
+- **Setup guide**: a step's button asks macOS once (its own prompt) or opens System Settings, never both at once; set
+  `awaiting` for steps that send the user away, so the window comes back and the guide moves on when they are done.
 - Protocol changes follow the rules in `../CLAUDE.md`.

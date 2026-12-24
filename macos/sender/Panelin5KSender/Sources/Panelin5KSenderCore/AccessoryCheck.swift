@@ -8,6 +8,9 @@
 //
 // The setting itself is not readable by apps, so this checks the live state of the USB-C ports (IOKit `IOPort`,
 // no root needed) plus Thunderbolt Bridge. It can only tell "blocked" while the cable is connected.
+// "Allowed" needs only proof that macOS lets Thunderbolt through on a connected port (`CIO` provisioned or active),
+// not that Thunderbolt Bridge is up: after "Always" and a replug the bridge stays down until the iMac answers, and
+// the check must not wait for that (2026-12-24, MacBook: the step stayed on "waiting" with the setting on "Always").
 import Foundation
 import IOKit
 
@@ -27,18 +30,36 @@ public enum AccessoryCheck {
         public var authorizationRequired: Bool
         public var supported: [String]
         public var provisioned: [String]
-        public init(name: String, connected: Bool, authorizationRequired: Bool, supported: [String], provisioned: [String]) {
+        public var active: [String]
+        /// macOS's own words for the approval ("No Action", "Not Required", …); only logged.
+        public var authorization: String
+        public init(name: String, connected: Bool, authorizationRequired: Bool, supported: [String], provisioned: [String],
+                    active: [String] = [], authorization: String = "") {
             self.name = name; self.connected = connected; self.authorizationRequired = authorizationRequired
-            self.supported = supported; self.provisioned = provisioned
+            self.supported = supported; self.provisioned = provisioned; self.active = active; self.authorization = authorization
+        }
+        /// Thunderbolt runs on this port, or macOS has opened it for Thunderbolt.
+        var thunderboltAllowed: Bool { connected && (provisioned.contains("CIO") || active.contains("CIO")) }
+        /// A cable is in, the port could do Thunderbolt, and macOS holds it back waiting for approval. A device macOS
+        /// reports as "Authorized" is approved: if it runs no Thunderbolt, it is no Thunderbolt device (a USB-C monitor
+        /// or hub), and the setting is not what stops it. Seen 2026-12-24 on a MacBook Air: a USB-C monitor
+        /// ("Authorized", USB2 + DisplayPort) made the step say "blocked" whatever the setting was.
+        /// The same monitor said "No Action" after a replug, so its DisplayPort mode counts as well: a port that drives a
+        /// display has a monitor (or a dock's display) on it, not an iMac waiting for Thunderbolt.
+        var waitingForApproval: Bool {
+            connected && authorizationRequired && authorization != "Authorized" && supported.contains("CIO")
+                && !thunderboltAllowed && !provisioned.contains("DisplayPort")
+        }
+        /// One line for the log.
+        public var summary: String {
+            "\(name) connected=\(connected) auth=\(authorizationRequired) (\(authorization)) provisioned=\(provisioned.joined(separator: ",")) active=\(active.joined(separator: ","))"
         }
     }
 
     public static func classify(ports: [Port], bridgeActive: Bool) -> AccessoryState {
         if bridgeActive { return .allowed }
-        if let p = ports.first(where: { $0.connected && $0.authorizationRequired
-                                        && $0.supported.contains("CIO") && !$0.provisioned.contains("CIO") }) {
-            return .blocked(port: p.name)
-        }
+        if let p = ports.first(where: \.waitingForApproval) { return .blocked(port: p.name) }
+        if ports.contains(where: \.thunderboltAllowed) { return .allowed }
         return .unknown
     }
 
@@ -76,7 +97,9 @@ public enum AccessoryCheck {
                                 connected: d["ConnectionActive"] as? Bool ?? false,
                                 authorizationRequired: d["AuthorizationRequired"] as? Bool ?? false,
                                 supported: d["TransportsSupported"] as? [String] ?? [],
-                                provisioned: d["TransportsProvisioned"] as? [String] ?? []))
+                                provisioned: d["TransportsProvisioned"] as? [String] ?? [],
+                                active: d["TransportsActive"] as? [String] ?? [],
+                                authorization: d["UserAuthorizationStatusDescription"] as? String ?? ""))
             }
             IOObjectRelease(s)
             s = IOIteratorNext(it)

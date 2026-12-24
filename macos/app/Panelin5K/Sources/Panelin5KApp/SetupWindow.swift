@@ -35,6 +35,17 @@ enum SetupWindow {
     /// back to the same step instead of the first. Cleared when the guide is finished.
     static let resumeKey = "setupGuideStep"
 
+    /// Back in front of System Settings once the step the user went there for is done. Since macOS 14 an app in the
+    /// background may not take the focus, so the window is ordered front without it as well.
+    static func bringToFront() {
+        guard let w = window, w.isVisible else { return }
+        w.orderFrontRegardless()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// After a complete removal: nothing may write the settings again (closing the guide would).
+    static func closeWithoutSaving() { window?.close() }
+
     static func close() {
         if RoleHost.shared.role != nil { RoleHost.shared.store.setupDone = true }
         UserDefaults.standard.removeObject(forKey: resumeKey)
@@ -51,7 +62,10 @@ struct SetupView: View {
     @State private var page = 0
     @State private var confirmRole: Role?
     @State private var tab = SettingsTab.general
-    private let tick = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+    @State private var ticks = 0
+    @State private var removing = false
+    /// Every second while the user is in System Settings for a step (so it turns green at once), else every 2 s.
+    private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     init(startInGuide: Bool) { _guide = State(initialValue: startInGuide) }
 
@@ -59,7 +73,23 @@ struct SetupView: View {
         Group { if guide { guideBody } else { settingsBody } }
             .padding(24)
             .frame(width: 560)
-            .onReceive(tick) { _ in Task { await setup.refresh() } }
+            .onReceive(tick) { _ in
+                ticks += 1
+                if setup.awaiting != nil || ticks % 2 == 0 { Task { await setup.refresh() } }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                Task { await setup.refresh() }
+            }
+            .onReceive(setup.$completed) { id in
+                // the step the user went to System Settings for is done: show the green tick, then move on
+                guard let id else { return }
+                setup.completed = nil
+                guard guide else { return }
+                let pages = pages, i = min(page, pages.count - 1)
+                guard pages[i].id == id, i + 1 < pages.count else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { if page == i { page = i + 1 } }
+            }
+            .sheet(isPresented: $removing) { RemovalView(close: { removing = false }) }
             .task {
                 await setup.refresh()
                 // back to the step where the guide was left (the page list is only right after the first check);
@@ -111,6 +141,8 @@ struct SetupView: View {
             Spacer(minLength: 0)
             HStack {
                 if i > 0 { Button("Back") { page = i - 1; setup.message = nil } }
+                // like the Windows setup: a clean start, or a way out, right on the first page
+                if i == 0 { Button("Remove Panelin5K…") { removing = true }.buttonStyle(.link) }
                 Spacer()
                 if i == pages.count - 1 {
                     Button("Done") { SetupWindow.close() }.keyboardShortcut(.defaultAction).disabled(host.role == nil)
@@ -164,6 +196,7 @@ struct SetupView: View {
             if let m = setup.message { Text(m).font(.callout).foregroundStyle(.orange) }
             HStack {
                 Button("Open Setup Guide") { page = 0; guide = true }
+                Button("Remove Panelin5K…") { removing = true }
                 Spacer()
                 Button("Close") { SetupWindow.close() }.keyboardShortcut(.defaultAction)
             }
@@ -237,6 +270,9 @@ struct StepRow: View {
                     if let title = setup.actionTitle(status) {
                         Button(!large && status.needsAttention ? "Fix: \(title)" : title) { setup.perform(status) }
                             .disabled(setup.busy != nil)
+                    }
+                    if let second = setup.secondaryTitle(status) {
+                        Button(second) { setup.performSecondary(status) }.disabled(setup.busy != nil)
                     }
                     if setup.busy == status.id { ProgressView().controlSize(.small) }
                 }
