@@ -112,7 +112,7 @@ public enum SetupPlan {
         case .receiver:
             // The connection steps come last: the receiver only starts listening there (SetupPlan.receiverListensFrom),
             // so a sender that is already running cannot take the screen with its pairing code in the middle of setup.
-            return [.role, .moveToApplications, .accessories, .thunderboltBridge] + extra + [.fileExchange, .loginItem, .localNetwork, .pairing]
+            return [.role, .moveToApplications, .accessories, .thunderboltBridge, .accessibility] + extra + [.fileExchange, .loginItem, .localNetwork, .pairing]
         }
     }
 

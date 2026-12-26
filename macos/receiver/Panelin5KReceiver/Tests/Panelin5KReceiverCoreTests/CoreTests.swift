@@ -112,4 +112,15 @@ final class SkipClassifierTests: XCTestCase {
         XCTAssertEqual(json["active"] as? Bool, true)
         XCTAssertEqual(s.take().1["active"] as? Bool, false)
     }
+
+    func testOnlyCtrlArrowsStayLocal() {
+        XCTAssertTrue(KeyRouting.staysLocal(keyCode: 123, control: true, command: false, option: false))    // Ctrl+Left
+        XCTAssertTrue(KeyRouting.staysLocal(keyCode: 124, control: true, command: false, option: false))    // Ctrl+Right
+        XCTAssertFalse(KeyRouting.staysLocal(keyCode: 123, control: false, command: false, option: false))  // Left
+        XCTAssertFalse(KeyRouting.staysLocal(keyCode: 49, control: false, command: true, option: false))    // Cmd+Space
+        XCTAssertFalse(KeyRouting.staysLocal(keyCode: 49, control: true, command: false, option: false))    // Ctrl+Space
+        XCTAssertFalse(KeyRouting.staysLocal(keyCode: 126, control: true, command: false, option: false))   // Ctrl+Up
+        XCTAssertFalse(KeyRouting.staysLocal(keyCode: 124, control: true, command: true, option: false))    // Cmd+Ctrl+Right
+        XCTAssertFalse(KeyRouting.staysLocal(keyCode: 123, control: true, command: false, option: true))    // Ctrl+Opt+Left
+    }
 }

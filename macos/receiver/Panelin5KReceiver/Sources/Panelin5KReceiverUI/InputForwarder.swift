@@ -8,8 +8,11 @@
 // is locked in place and only the motion is sent (`input_rel`), so the pointer can leave the sender's virtual
 // display and reach its other screens; otherwise absolute positions on the canvas.
 // Leaving the window (Cmd+Tab, another Space, the session ending) releases everything on the sender.
-// Not forwarded: what macOS keeps for itself before an app sees it (Cmd+Tab, Mission Control, Spotlight), and the
-// media keys (the iMac's volume and brightness already sync with the sender).
+// Keyboard: while forwarding, a keyboard event tap takes the keys before macOS acts on its own shortcuts, so every
+// shortcut (Cmd+Space, Cmd+Tab, Cmd+Q, …) goes to the system on the screen. Only Ctrl+Left and Ctrl+Right stay here
+// (KeyRouting): they switch this Mac's Spaces. The tap needs Accessibility; without it, keys come from the window as
+// before and macOS keeps the shortcuts it handles before an app sees them (Spotlight, Cmd+Tab, Mission Control).
+// Not forwarded: the media keys (the iMac's volume and brightness already sync with the sender).
 import AppKit
 import Panelin5KProtocol
 import Panelin5KReceiverCore
@@ -27,6 +30,12 @@ final class InputForwarder {
     private let toggle: () -> Void
     private(set) var active = false
     private var monitor: Any?
+    /// The keyboard tap while forwarding (nil without Accessibility), and the keys it left to this Mac.
+    private var tap: CFMachPort?
+    private var tapSource: CFRunLoopSource?
+    private var localKeys = Set<UInt16>()
+    /// Asked macOS for Accessibility once in this run.
+    private static var askedTrust = false
     private var observers: [NSObjectProtocol] = []
     private var pressedKeys = Set<UInt16>()
     private var pressedButtons = Set<Int>()
@@ -75,6 +84,8 @@ final class InputForwarder {
         // Hide this Mac's pointer first (the sender draws its own into the picture). CGDisplayHideCursor keeps its own
         // count, so nothing else in the app that shows or hides the cursor can undo it while forwarding.
         hideCursor()
+        localKeys = []
+        startTap()
         send(InputActive(on: true))
         if let w = window() { pointer(w.mouseLocationOutsideOfEventStream, in: w, now: true) }   // one absolute first
         rel = relative()
@@ -93,6 +104,7 @@ final class InputForwarder {
     private func end() {
         flushPointer()
         active = false
+        stopTap()
         pressedKeys = []; pressedButtons = []
         send(InputRelease())
         send(InputActive(on: false))
@@ -132,6 +144,8 @@ final class InputForwarder {
             }
         }
         guard active else { return e }
+        // The tap has already sent the keys; what still arrives here is what it left to this Mac.
+        if tap != nil, [.keyDown, .keyUp, .flagsChanged].contains(e.type) { return e }
         switch e.type {
         case .keyDown:
             if e.isARepeat { return nil }            // the sender repeats by itself
@@ -139,7 +153,7 @@ final class InputForwarder {
         case .keyUp:
             key(e.keyCode, down: false)
         case .flagsChanged:
-            modifier(e)
+            modifier(e.keyCode, flags: e.modifierFlags.rawValue)
         case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
             if rel { motion(e, in: w) } else { pointer(e.locationInWindow, in: w, now: false) }
         case .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp:
@@ -153,22 +167,93 @@ final class InputForwarder {
         return nil
     }
 
-    private func key(_ code: UInt16, down: Bool) {
-        guard let u = HIDKeys.macToHID[code] else { return }
-        if down { pressedKeys.insert(code) } else if pressedKeys.remove(code) == nil { return }   // pressed before control began
+    /// Sends the key; false if it was not sent (no HID usage, or released but pressed before control began).
+    @discardableResult
+    private func key(_ code: UInt16, down: Bool) -> Bool {
+        guard let u = HIDKeys.macToHID[code] else { return false }
+        if down { pressedKeys.insert(code) } else if pressedKeys.remove(code) == nil { return false }
         flushPointer()
         send(InputKey(u: u, p: HIDKeys.pageKeyboard, d: down))
+        return true
     }
 
     /// Modifiers arrive as flagsChanged; the device-dependent bits tell left from right and up from down.
-    private func modifier(_ e: NSEvent) {
-        let code = e.keyCode
+    private func modifier(_ code: UInt16, flags: UInt) {
         if code == 57 {   // Caps Lock: one press per change
             key(code, down: true); key(code, down: false); return
         }
         guard let bit = HIDKeys.modifierBits[code] else { return }
-        let down = e.modifierFlags.rawValue & bit != 0
+        let down = flags & bit != 0
         if down != pressedKeys.contains(code) { key(code, down: down) }
+    }
+
+    // MARK: keyboard tap
+
+    private func startTap() {
+        guard tap == nil else { return }
+        let mask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
+            | (1 << CGEventType.flagsChanged.rawValue)
+        guard let t = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                        eventsOfInterest: CGEventMask(mask), callback: inputForwarderTap,
+                                        userInfo: Unmanaged.passUnretained(self).toOpaque()) else {
+            ReceiverLog.write("keyboard: no Accessibility permission, so this Mac keeps its own shortcuts (Cmd+Space, Cmd+Tab)")
+            if !Self.askedTrust {
+                Self.askedTrust = true
+                _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+            }
+            return
+        }
+        let src = CFMachPortCreateRunLoopSource(nil, t, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), src, .commonModes)
+        tap = t; tapSource = src
+    }
+
+    private func stopTap() {
+        guard let t = tap else { return }
+        CGEvent.tapEnable(tap: t, enable: false)
+        if let s = tapSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), s, .commonModes) }
+        CFMachPortInvalidate(t)
+        tap = nil; tapSource = nil
+    }
+
+    /// One keyboard event from the tap: nil swallows it (sent to the sender), the event itself leaves it to this Mac.
+    fileprivate func tapped(_ type: CGEventType, _ ev: CGEvent) -> Unmanaged<CGEvent>? {
+        let pass = Unmanaged.passUnretained(ev)
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            return pass
+        }
+        guard active else { return pass }
+        let code = UInt16(truncatingIfNeeded: ev.getIntegerValueField(.keyboardEventKeycode))
+        let f = ev.flags
+        switch type {
+        case .flagsChanged:
+            modifier(code, flags: UInt(f.rawValue))
+            return pass                       // a modifier alone does nothing here, and Ctrl must count for Ctrl+arrow
+        case .keyDown:
+            if code == 53, f.contains([.maskControl, .maskAlternate, .maskShift]), !f.contains(.maskCommand) {
+                // The release chord: switch control off after this event (it ends the tap).
+                if ev.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+                    DispatchQueue.main.async { [weak self] in self?.toggle(); self?.update() }
+                }
+                return nil
+            }
+            if KeyRouting.staysLocal(keyCode: code, control: f.contains(.maskControl),
+                                     command: f.contains(.maskCommand), option: f.contains(.maskAlternate)) {
+                localKeys.insert(code)
+                return pass
+            }
+            if ev.getIntegerValueField(.keyboardEventAutorepeat) != 0 {   // the sender repeats by itself
+                return pressedKeys.contains(code) ? nil : pass
+            }
+            return key(code, down: true) ? nil : pass
+        case .keyUp:
+            if localKeys.remove(code) != nil { return pass }
+            if code == 53, !pressedKeys.contains(code) { return nil }      // the chord's Esc
+            return key(code, down: false) ? nil : pass
+        default:
+            return pass
+        }
     }
 
     private func button(_ e: NSEvent) {
@@ -247,4 +332,12 @@ final class InputForwarder {
         lastPtrSent = CACurrentMediaTime()
         send(InputPtr(x: p.x, y: p.y))
     }
+}
+
+/// The tap's C callback; it runs on the main run loop, where the tap's source is added.
+private func inputForwarderTap(_ proxy: CGEventTapProxy, _ type: CGEventType, _ event: CGEvent,
+                               _ info: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
+    guard let info else { return Unmanaged.passUnretained(event) }
+    let me = Unmanaged<InputForwarder>.fromOpaque(info).takeUnretainedValue()
+    return MainActor.assumeIsolated { me.tapped(type, event) }
 }

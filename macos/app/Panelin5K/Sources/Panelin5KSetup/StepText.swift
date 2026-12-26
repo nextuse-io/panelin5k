@@ -12,7 +12,7 @@ public enum StepText {
         case .accessories: return "Allow accessories to connect"
         case .thunderboltBridge: return "Thunderbolt Bridge"
         case .screenRecording: return "Allow Screen Recording"
-        case .accessibility: return "Keyboard and mouse from the iMac (optional)"
+        case .accessibility: return role == .receiver ? "Shortcuts to the other computer (optional)" : "Keyboard and mouse from the iMac (optional)"
         case .localNetwork: return role == .receiver ? "Connect the other computer" : "Connect the iMac"
         case .pairing: return "Pair"
         case .fileExchange: return "File exchange (optional)"
@@ -49,6 +49,9 @@ public enum StepText {
         case .screenRecording:
             return done ? "Allowed. Panelin5K can capture the iMac's virtual display."
                 : "Panelin5K sends the picture of the iMac's display, so macOS asks for Screen Recording. Click Allow, turn \(AppInfo.name) on in the list, then click Quit & Reopen. An entry left by an older copy is removed first, because macOS does not apply it to this one."
+        case .accessibility where role == .receiver:
+            return done ? "Allowed. While this keyboard controls the other computer, its shortcuts (Cmd+Space, Cmd+Tab, …) go there too; Ctrl+Left and Ctrl+Right still switch this Mac's Spaces."
+                : "Only needed if you control the other computer with this keyboard: without it, macOS keeps shortcuts like Cmd+Space and Cmd+Tab for this Mac. macOS lists \(AppInfo.name) under Accessibility; turn it on."
         case .accessibility:
             return done ? "Allowed. The iMac's keyboard and mouse can control this Mac (Ctrl+Alt+Shift+Esc on the iMac)."
                 : "Only needed to control this Mac with the iMac's keyboard and mouse. macOS lists \(AppInfo.name) under Accessibility; turn it on."

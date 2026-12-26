@@ -31,7 +31,7 @@ final class SetupPlanTests: XCTestCase {
     func testRoleDecidesTheSteps() {
         let tx = SetupPlan.steps(for: .sender), rx = SetupPlan.steps(for: .receiver)
         XCTAssertTrue(tx.contains(.screenRecording) && tx.contains(.accessibility))
-        XCTAssertTrue(!rx.contains(.screenRecording) && !rx.contains(.accessibility))
+        XCTAssertTrue(!rx.contains(.screenRecording) && rx.contains(.accessibility), "the receiver's tap needs Accessibility for the shortcuts")
         // the receiver's connection steps are last, so pairing cannot take the screen in the middle of setup
         XCTAssertEqual(Array(rx.suffix(2)), [SetupPlan.receiverListensFrom, .pairing])
     }
