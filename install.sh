@@ -7,8 +7,8 @@
 # The curl route installs the release named below and refuses the download unless its tag points at exactly this
 # commit (a moved or replaced tag is refused). PANELIN5K_REF=<branch|tag> installs that instead, unchecked (testing).
 # Everything runs inside main(), called on the last line: a half-downloaded script does nothing.
-RELEASE_TAG="v0.3.1"        # e.g. v0.3.0; updated by the maintainers for every release
-RELEASE_COMMIT="903b4072bd92a75d689920b46b10f9ffc78d9a19"     # the full commit hash RELEASE_TAG points at
+RELEASE_TAG="v0.3.2"        # e.g. v0.3.0; updated by the maintainers for every release
+RELEASE_COMMIT="a14befa3d4d7ba7829ca3df1c2d3426d9a724dce"     # the full commit hash RELEASE_TAG points at
 
 main() {
     set -euo pipefail
